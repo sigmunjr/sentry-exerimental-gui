@@ -1,0 +1,30 @@
+body {
+  margin: 0;
+}
+
+#cesiumContainer {
+  background: gray;
+  height: 100vh;
+  width: 100%;
+  position: relative;
+}
+
+#gui {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.gui-root {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  pointer-events: none;
+}
+
+.cesium-viewer-bottom {
+    display: none;
+}
