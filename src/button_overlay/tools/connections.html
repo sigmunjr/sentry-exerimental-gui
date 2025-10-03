@@ -1,0 +1,19 @@
+<section class="tool-panel connections-panel">
+  <h2>Connections</h2>
+  <p class="tool-note">Manage websocket endpoints for live data feeds.</p>
+  <div class="connection-list" data-connection-list></div>
+  <form class="connection-form" data-connection-form>
+    <label class="connection-label" for="connection-url">New connection URL</label>
+    <div class="connection-input-row">
+      <input
+        id="connection-url"
+        name="connection-url"
+        type="url"
+        required
+        placeholder="ws://host:port"
+        class="connection-input"
+      />
+      <button type="submit" class="connection-add-btn">Add</button>
+    </div>
+  </form>
+</section>

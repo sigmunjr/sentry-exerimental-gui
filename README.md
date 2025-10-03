@@ -1,81 +1,152 @@
+# Sentry Experimental GUI
 
+A minimal Cesium/Vite based viewer for visualising platform state and tracker outputs in the browser. The frontend connects to a websocket endpoint, renders a globe with an overlay toolbar, and keeps the Cesium scene in sync with incoming `PlatformInfo` and `TrackerState` messages. Python tooling is included to simulate websocket traffic when a live sensor is unavailable.
+
+## Prerequisites
+
+- Node.js 20.18+ (Cesium 1.134 warns when the runtime is older than 20.19.0).
+- npm (bundled with Node.js).
+- Python 3.12 with `pip` for simulator tooling and tests.
+
+Optional but recommended: create a virtual environment (`python -m venv .venv` and `source .venv/bin/activate`).
+
+## Installation
+
+```bash
+npm install
+python -m pip install -r <(python - <<'PY'
+import tomllib
+from pathlib import Path
+config = tomllib.loads(Path('pyproject.toml').read_text())
+print('\n'.join(config.get('project', {}).get('dependencies', [])))
+print('\n'.join(config.get('project', {}).get('optional-dependencies', {}).get('dev', [])))
+PY
+)
+```
+
+(If your shell does not support process substitution, run the Python snippet separately to see the list of dependencies.)
+
+## Frontend overview
+
+- `src/main.js` bootstraps the Cesium viewer, applies imagery layers, sets up the toolbar, and wires websocket events to rendering.
+- `src/cesium_layer/TrackRendering.js` keeps a Cesium `EntityCollection` synchronised with tracker messages. Incoming platform-frame coordinates are transformed into Earth-frame coordinates when the `frame` field equals `platform`, and platform translations are resolved from either `Cartographic` (lat/lon/alt) or `E` Cartesian frames.
+- `src/button_overlay/` defines a lightweight toolbar system. HTML/JS pairs are lazy-loaded per tool (see `tools/tracks.html` and `tracks.js`).
+- `src/input_mapping/` offers an event/action routing utility so GUI components can react to Cesium or DOM events without tight coupling.
+- `src/server_communication/WebsocketConnection.js` wraps the browser `WebSocket`, providing reconnect logic and typed subscriptions.
+
+## Expected websocket messages
+
+Both messages must contain a `type` field. Example payloads (also emitted by the simulator):
+
+`PlatformInfo`
+
+- `frame`: Either `Cartographic` (default) or `E`.
+- When `frame` is `Cartographic`, `translation` is `[latitude_deg, longitude_deg, height_m]`.
+- When `frame` is `E`, `translation` is an Earth-centred Cartesian `[x, y, z]` in meters.
+
+```json
+{
+  "type": "PlatformInfo",
+  "timestamp": 1726827593.123,
+  "translation": [59.9753, 11.0489, 130.0],
+  "rotation": [0.0, 0.0, 0.7071, 0.7071],
+  "tracker_id": "sentry",
+  "frame": "Cartographic"
+}
+```
+
+```json
+{
+  "type": "TrackerState",
+  "frame": "platform",
+  "objects": [
+    {"id": "track-1", "label": "car", "pos": [15.0, 2.0, 5.0]},
+    {"id": "track-2", "label": "uav", "pos": [120.0, -40.0, 200.0]}
+  ]
+}
+```
+
+Set the websocket endpoint with `VITE_WS_URL` (defaults to `ws://localhost:8765`).
+
+## Development workflow
+
+1. Start the simulator (optional):
+   ```bash
+   python python_tools/simulate_ws_messages.py --rate 2.0 --frame platform --platform-frame Cartographic
+   ```
+2. Run the Vite dev server:
+   ```bash
+   npm run dev
+   ```
+3. Open the URL reported by Vite (usually `http://localhost:5173`).
+
+The toolbar’s **Tracks** panel displays connection status, last update time, and active track count. Track entities appear in the Cesium view and update as messages arrive. Tracks disappear when omitted from subsequent `TrackerState` updates.
+
+## Simulator details
+
+`python_tools/simulate_ws_messages.py` hosts a websocket server that:
+- Publishes a moving platform position and orientation.
+- Emits synthetic circular tracks either in the `platform` or global `E` frame.
+- Uses helpers such as `quaternion_from_euler` and `rotate_vector`, which are individually unit-tested.
+
+Key options:
+
+- `--host` (default `127.0.0.1`)
+- `--port` (default `8765`)
+- `--frame` (`platform` or `E`) – reference frame for `TrackerState.objects`
+- `--platform-frame` (`Cartographic` or `E`) – reference frame for `PlatformInfo.translation`
+- `--rate` (updates per second)
+
+Use `Ctrl+C` to stop the simulator gracefully.
+
+## Testing
+
+JavaScript unit tests (Vitest):
+
+```bash
+npm test
+```
+
+The `test` script runs Vitest in single-run mode (`vitest run`). Failures exit immediately, avoiding interactive watch mode.
+
+Python unit tests (pytest):
+
+```bash
+python -m pytest python_tools/tests
+```
+
+The current simulator tests rely on the `websockets` package and emit deprecation warnings when using the legacy server classes shipped with version 12.x.
+
+## Linting and formatting
+
+- `npm run eslint`
+- `npm run prettier`
 
 ## Project structure
 
-- index.html # Base html where everything is injected into Cesium layer on #cesiumContainer and button_overlay in #gui
-- main.js # Starting point for all javascript (called from index.html script tag)
-- package.json is javascript dependencies
-- node_modules is where all dependencies are put into
-- pyproject.toml # Python dependencies
-- .venv #Python dependencies install folder and environment (start with `source .venv/bin/activate`)
-- vite.config.js # Javascript development server settings.
-- old_landxgui_files # Files from old cesium gui for referance
+```
+index.html
+src/
+  main.js
+  style.css
+  button_overlay/
+  cesium_layer/
+  input_mapping/
+  server_communication/
+python_tools/
+  simulate_ws_messages.py
+  tests/
+old_landxgui_files/  # Reference implementation from the previous GUI
+```
 
+## Troubleshooting
 
-### src
+- **Websocket connection refused**: ensure the simulator or actual tracker is reachable and that `VITE_WS_URL` points to the correct endpoint.
+- **Node engine warnings**: Cesium 1.134 prefers Node ≥20.19. Upgrade Node if you encounter build issues.
+- **No tracks rendered**: confirm `TrackerState` objects include `pos`, `id`, and `label`, and that `PlatformInfo` messages arrive before platform-relative tracks.
 
-- button_overlay Html GUI with buttons that is overlayed ontop of cesium gui.
-- cesium_layer Where all cesium rendering code is.
-- input_mapping Files for mapping both keyboard shortcuts and register button presses
-- server_communication is files for websocket/webtransport/webrtc communication
+## Roadmap ideas
 
-### Button overlay
-
-In **button_overlay_main.js** we initialize the left main toolbar and you can register new tools with a call:
-
-    toolbar.register(button_text, button_svg, relative_html_file_path, relative_js_file_path);
-
-Buttons in the button overlay should use the input mapping to register new button clicks e.g.:
-
-    input_mapping.register_event(html_button_event_lister, "button_event_name");
-
-### Input mapping
-
-Here you have an input mapping service, where you can register events or hook callbacks to events.
-When registering events you pass inn a subscribable object, i.e. (you can call subscribe with a callback on it).
-You can also add an optional event_transform, that transforms data passed through the callback.
-Finally, you register an event name, that are used to match it with subscribers. We provide a default map, but this can be overriden.
-
-    input_mapping.register_event(subscribable_event, "event_name", event_transform);
-
-The input_mapping can also register actions:
-
-    input_mapping.register_action("action_name", action_callback);
-
-example:
-
-input_mapping.register_event(Subscribable(cesium_viewer.selectedEntityChanged.addEventListener), "cesium_object_selected", event_transform);
-input_mapping.register_action("track_selection_print", (event) => {if (event.type == "track") console.log("Selected track: " + event);});
-input_mapping.override_mapping("cesium_object_selected", "track_selection_print");
-
-### Server communication
-Here we can find connections like WebsocketConnection.
-
-WebsocketConnection try to connect to a websocket ip repeatedly until it is connected, and try to reconnect if disconnected.
-You can subscribe to messages of a given type with:
-
-    let ws_conn = WebsocketConnection('ws:localhost:8001', should_parse_json);
-    ws_conn.subscribe(callback_function, "message_type_name");
-
-or all messages with:
-
-    ws_conn.subscribe(callback_function);
-
-the messages must have a field named "type", and subscribing to "message_type_name", means that you get messages where
-
-{
-    "type": "message_type_name"
-}
-
-### Cesium layer
-Here the code for rendering different cesium elements are.
-
-The constructore takes the cesium viewer object and neccessary communication channels.
-
-And they have a method start_rendering() that enables those object, and stop_rendering, that removes the objects.
-
-## Python tools
-
-- record_sentry_ws_messages.py # Connects to sentry websocket given an ip and port (default localhost:8001) and dumps them all to new folder with a parquet file for each message type.
-- play_sentry_ws_messages.py # Sends out the recorded messages either with the same time interval as they where recorded or with a time multiplier (float), It also accepts a websocket message to set a specific time and speed.
-- simulate_ws_messages.py # Sends out simple prerecorded tracks
+- Integrate terrain provider selection and toggle buttons in the toolbar.
+- Extend input mappings to cover keyboard shortcuts for camera presets.
+- Replace legacy websocket server APIs once `websockets` 14.x becomes default.
