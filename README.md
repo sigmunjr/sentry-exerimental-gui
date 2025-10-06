@@ -278,4 +278,4 @@ Imagery layers are managed through Cesium's `viewer.imageryLayers` collection. W
 
 - Integrate terrain provider selection and toggle buttons in the toolbar.
 - Extend input mappings to cover keyboard shortcuts for camera presets.
-- Replace legacy websocket server APIs once `websockets` 14.x becomes default.
+- Make plugin based archtecture
