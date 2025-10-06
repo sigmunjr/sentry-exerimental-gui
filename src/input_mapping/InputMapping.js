@@ -1,5 +1,8 @@
 const defaultUnsubscribe = () => {};
 
+/**
+ * Lightweight wrapper that normalises subscription lifecycles across DOM and Cesium event sources.
+ */
 export class Subscribable {
   constructor(subscribeFn) {
     if (typeof subscribeFn !== "function") {
@@ -17,6 +20,9 @@ export class Subscribable {
   }
 }
 
+/**
+ * Creates a `Subscribable` from a standard DOM EventTarget.
+ */
 export function fromEventTarget(target, eventName, options) {
   return new Subscribable((callback) => {
     if (!target || typeof target.addEventListener !== "function") {
@@ -28,6 +34,9 @@ export function fromEventTarget(target, eventName, options) {
   });
 }
 
+/**
+ * Wraps Cesium's event helpers so they plug into the same mapping flow.
+ */
 export function fromCesiumEvent(cesiumEvent) {
   return new Subscribable((callback) => {
     if (!cesiumEvent || typeof cesiumEvent.addEventListener !== "function") {
@@ -38,6 +47,9 @@ export function fromCesiumEvent(cesiumEvent) {
   });
 }
 
+/**
+ * Routes named events to actions. Think of it as an app-level key/value map for callbacks.
+ */
 export default class InputMapping {
   constructor(defaultMap = {}) {
     this._events = new Map();

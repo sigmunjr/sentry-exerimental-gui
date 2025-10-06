@@ -27,6 +27,10 @@ import systemMonitorIcon from "./assets/toolbar_icons/system_monitor.svg?raw";
 import connectionsIcon from "./assets/toolbar_icons/connections.svg?raw";
 import simulationIcon from "./assets/toolbar_icons/test_simulation.svg?raw";
 
+/**
+ * Application entry point. This module builds the Cesium viewer, attaches the overlay UI,
+ * and registers websocket handlers that feed live data into the scene.
+ */
 // Create the Cesium Viewer. This is the core map widget that renders the globe and entities.
 const viewer = new Viewer("cesiumContainer", {
   terrain: Terrain.NONE,
@@ -44,7 +48,7 @@ viewer.selectedEntityChanged.addEventListener((entity) => {
   const time = viewer.clock.currentTime;
   let pos = entity.position && entity.position.getValue(time);
   if (entity.polyline) {
-    let pos2 = entity.polyline.positions.getValue(time)[0];
+    let pos2 = entity.polyline.positions.getValue(time)[1];
     viewer.selectionIndicator.viewModel.position = pos2;
   } else if (pos) {
     // Move the glowing pin to the billboard anchor
@@ -181,6 +185,10 @@ function dispatchConnectionStatus(connected, url) {
   );
 }
 
+/**
+ * Opens a websocket and routes incoming data to renderers and UI listeners.
+ * Calling this again swaps out the previous connection so only one socket stays live.
+ */
 function setupWebsocketConnection(url = wsUrl) {
   const targetUrl = url || wsUrl;
 
@@ -263,6 +271,10 @@ function setupWebsocketConnection(url = wsUrl) {
   return connection;
 }
 
+/**
+ * Finds a reasonable focus point for camera transitions by ray-casting through the screen centre.
+ * Falls back to the camera position projected on the ellipsoid when nothing is hit.
+ */
 function getCameraFocus(scene, camera) {
   const ellipsoid = scene?.globe?.ellipsoid || Ellipsoid.WGS84;
   const canvas = scene?.canvas;
@@ -299,6 +311,9 @@ function getCameraFocus(scene, camera) {
   return projected || Cartesian3.clone(camera.position, new Cartesian3());
 }
 
+/**
+ * Captures the camera orientation, range, and a fallback focus so we can restore this view later.
+ */
 function captureCurrentView() {
   const focus = getCameraFocus(viewer.scene, viewer.camera);
   const ellipsoid = viewer.scene?.globe?.ellipsoid || Ellipsoid.WGS84;
@@ -320,6 +335,9 @@ function captureCurrentView() {
   };
 }
 
+/**
+ * Positions the camera above the current focus before switching layouts so the 2D morph feels smooth.
+ */
 function flyToTopDown(focusCartographic, range, heading) {
   // Move straight above the current focus point while keeping the same heading so the
   // switch to 2D feels like a natural pivot rather than a teleport.
@@ -345,6 +363,9 @@ function flyToTopDown(focusCartographic, range, heading) {
   });
 }
 
+/**
+ * Wraps Cesium's asynchronous morphing callbacks in a promise so callers can await scene changes.
+ */
 function morphScene(startMorph, duration = MORPH_DURATION_SECONDS) {
   // Cesium scene morphing is asynchronous. Wrap it in a promise so our callers can await
   // the moment the engine finishes shuffling terrain and imagery tiles.
@@ -389,6 +410,9 @@ function morphScene(startMorph, duration = MORPH_DURATION_SECONDS) {
   });
 }
 
+/**
+ * Stores the current 3D view, morphs the scene into 2D, and keeps the field of view centred on the operator.
+ */
 async function switchTo2D() {
   const snapshot = captureCurrentView();
   stored3DView = snapshot;
@@ -454,6 +478,9 @@ async function switchTo2D() {
   updateSceneModeButton();
 }
 
+/**
+ * Restores the stored 3D camera snapshot after morphing back from 2D mode.
+ */
 async function switchTo3D() {
   viewer.mapProjection = defaultProjection;
 

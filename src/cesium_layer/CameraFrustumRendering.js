@@ -74,6 +74,9 @@ export default class CameraFrustumRendering {
     this._scratchVector2 = new Cartesian3();
   }
 
+  /**
+   * Stores the latest platform transform so platform-relative camera poses can be lifted into world space.
+   */
   setPlatformTransform(transform) {
     if (!transform) {
       this.platformTransform = null;
@@ -83,6 +86,9 @@ export default class CameraFrustumRendering {
     this.platformTransform = this._platformScratch;
   }
 
+  /**
+   * Consumes a camera pose message and redraws either the frustum primitive or the 2D footprint.
+   */
   handleCameraPose(message, context = {}) {
     if (!message) {
       return null;
@@ -167,6 +173,9 @@ export default class CameraFrustumRendering {
     };
   }
 
+  /**
+   * Removes any primitives or entities created by this renderer.
+   */
   destroy() {
     if (this.primitive) {
       this.primitives.remove(this.primitive);
@@ -222,6 +231,9 @@ export default class CameraFrustumRendering {
     }
   }
 
+  /**
+   * Rebuilds or reuses the 3D frustum primitive when operating in the full 3D scene mode.
+   */
   _updateFrustumPrimitive(frustum, modelMatrix, metadata) {
     const shouldReuse =
       this.primitive &&

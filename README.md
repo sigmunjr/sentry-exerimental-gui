@@ -34,6 +34,17 @@ PY
 - `src/input_mapping/` offers an event/action routing utility so GUI components can react to Cesium or DOM events without tight coupling.
 - `src/server_communication/WebsocketConnection.js` wraps the browser `WebSocket`, providing reconnect logic and typed subscriptions.
 
+## First steps for newcomers
+
+If Cesium or modern JavaScript tooling is new to you, start with the pieces below:
+
+1. Launch the dev server (`npm run dev`) and open the app. Leave it running so every file change hot-reloads in the browser.
+2. Open `src/main.js` in your editor. This file is the entry point; whenever you want to change something visual, you usually add an import or tweak code here.
+3. Open the browser developer tools (F12). Keep the **Console** tab visible—you will see websocket logs, errors, and any `console.info` calls we use for debugging.
+4. Browse the `src/` folders. Each folder name matches a feature area (toolbar, Cesium rendering, input mapping). Files are short and intentionally light on framework abstractions so you can read them top-to-bottom.
+
+When in doubt, search for an existing example and copy it. Every concept touched in the tutorials below has a working reference inside `src/`.
+
 ## Expected websocket messages
 
 Both messages must contain a `type` field. Example payloads (also emitted by the simulator):
@@ -138,6 +149,124 @@ python_tools/
   tests/
 old_landxgui_files/  # Reference implementation from the previous GUI
 ```
+
+## Tutorials
+
+### Render a custom billboard entity
+
+Billboards are image-based markers that float above a position. The quickest path is to add one directly in `src/main.js` after the viewer is created.
+
+1. Import the Cesium helpers you need at the top of the file (for example `Cartesian2`, `Cartesian3`, and `VerticalOrigin`).
+2. Find the line that creates the viewer: `const viewer = new Viewer("cesiumContainer", { ... });`.
+3. Immediately after the `viewer.camera.setView(...)` block, insert code similar to:
+
+   ```js
+   const demoIcon = new URL("./assets/markers/blue-pin.png", import.meta.url).toString();
+
+   const oslo = viewer.entities.add({
+     id: "demo-billboard",
+     name: "Demo asset",
+     position: Cartesian3.fromDegrees(10.7461, 59.9127, 0),
+     billboard: {
+       image: demoIcon,
+       width: 32,
+       height: 32,
+       verticalOrigin: VerticalOrigin.BOTTOM,
+       disableDepthTestDistance: Number.POSITIVE_INFINITY,
+     },
+     label: {
+       text: "Demo asset",
+       font: "14px sans-serif",
+       pixelOffset: new Cartesian2(0, -36),
+     },
+   });
+   ```
+
+4. Save the file and the dev server will hot-reload. The marker should now appear on the globe.
+
+Updating the position over time: keep a reference to the entity (or its `SampledPositionProperty`). Call `entity.position = Cartesian3.fromDegrees(...)` for one-off moves, or reuse the logic in `TrackRendering._createPositionProperty()` to add time-stamped samples when you have streaming data.
+
+Tip: `TrackRendering.handleTrackerState` already turns websocket messages into billboards. If you want a new message type to render similarly, follow the pattern that calls `_upsertTrackEntity`.
+
+### Add a toolbar button and tool window
+
+Toolbar buttons live under `src/button_overlay/tools/` as an HTML + JS pair. The JS module receives the tool window element and can return a cleanup function.
+
+1. Duplicate an existing tool as a starting point, for example copy `tracks.html` and `tracks.js` to `my_tool.html` / `my_tool.js` in the same folder.
+2. Update the HTML file with the markup you need inside the floating window. Keep it minimal—plain `<div>` and `<button>` tags work fine.
+3. Edit the JS file to export a default function:
+
+   ```js
+   export default function mountMyTool(rootEl) {
+     const button = rootEl.querySelector("button[data-action='say-hi']");
+     const handler = () => console.info("Hello from the toolbar");
+     button.addEventListener("click", handler);
+
+     return () => button.removeEventListener("click", handler);
+   }
+   ```
+
+   Anything you return will run when the user closes the window so you can remove listeners or timers.
+
+4. Register the tool in `src/main.js`. Locate the `const toolbar = new Toolbar();` block and add:
+
+   ```js
+   toolbar.register(
+     "My Tool",
+     myToolIconSvg,
+     "../button_overlay/tools/my_tool.html",
+     "../button_overlay/tools/my_tool.js"
+   );
+   ```
+
+   - `myToolIconSvg` can come from an inline SVG (`import icon from "./assets/toolbar_icons/custom.svg?raw";`).
+   - The register call returns the tool id (e.g. `my-tool`). Keep the id if you plan to auto-open the window via `toolbar.activate(id)`.
+
+5. Save the files; the toolbar should now display the button. Click it to open your tool window. Use the shared `appEvents` event target (defined in `src/main.js`) to broadcast data to multiple tools if needed.
+
+### Add or switch background maps
+
+Imagery layers are managed through Cesium's `viewer.imageryLayers` collection. We currently remove the default Ion basemap and add `Nibcache`. To change or add providers:
+
+1. Find the imagery section in `src/main.js`:
+
+   ```js
+   const layers = viewer.imageryLayers;
+   if (layers.length > 0) {
+     layers.remove(layers.get(0), true);
+   }
+   const nib = new WebMapTileServiceImageryProvider({ ... });
+   layers.addImageryProvider(nib);
+   ```
+
+2. Replace the provider configuration or push an additional one. Example using OpenStreetMap tiles:
+
+   ```js
+   import {UrlTemplateImageryProvider} from "cesium";
+
+   const osm = new UrlTemplateImageryProvider({
+     url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+     credit: "© OpenStreetMap contributors",
+   });
+   layers.addImageryProvider(osm);
+   ```
+
+   The layer added last sits on top. Call `layers.raise` / `layers.lower` if you need to change the stacking order.
+
+3. Google Maps (or other commercial services) generally require an API key and explicit Terms of Service compliance. Once you have a URL template, plug it into `UrlTemplateImageryProvider`:
+
+   ```js
+   const google = new UrlTemplateImageryProvider({
+     url: `https://mts{subdomain}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}&key=${import.meta.env.VITE_GOOGLE_MAPS_KEY}`,
+     subdomains: ["0", "1", "2", "3"],
+     credit: "Map data © Google",
+   });
+   layers.addImageryProvider(google);
+   ```
+
+   Make sure you expose the key through Vite (`VITE_GOOGLE_MAPS_KEY`) and keep it out of source control.
+
+4. To switch basemaps at runtime, store references to the added providers and respond to UI actions (for example, a toolbar dropdown) by calling `layers.remove` / `layers.addImageryProvider` as needed.
 
 ## Troubleshooting
 

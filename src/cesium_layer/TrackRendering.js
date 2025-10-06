@@ -18,6 +18,10 @@ import {
 
 const UNIT_SCALE = new Cartesian3(1, 1, 1);
 
+/**
+ * Manages Cesium entities representing the platform and tracked objects.
+ * Converts incoming websocket payloads into world-space billboards and polylines.
+ */
 export default class TrackRendering {
   constructor(viewer, options = {}) {
     if (!viewer || !viewer.entities) {
@@ -47,6 +51,10 @@ export default class TrackRendering {
     };
   }
 
+  /**
+   * Updates the platform transform and billboard when a `PlatformInfo` message arrives.
+   * Returns the derived pose so other systems (e.g. camera frustum rendering) can reuse it.
+   */
   handlePlatformInfo(message) {
     if (!message || !Array.isArray(message.translation) || !Array.isArray(message.rotation)) {
       return null;
@@ -72,6 +80,10 @@ export default class TrackRendering {
     };
   }
 
+  /**
+   * Synchronises tracked-entity billboards with a `TrackerState` payload.
+   * Missing ids are pruned so the scene mirrors the most recent message exactly.
+   */
   handleTrackerState(message) {
     if (!message || !Array.isArray(message.objects)) {
       return {
@@ -132,6 +144,9 @@ export default class TrackRendering {
     };
   }
 
+  /**
+   * Parses a platform translation array and returns both Cartesian and Cartographic convenience forms.
+   */
   _resolvePlatformTranslation(frame, translation) {
     if (!Array.isArray(translation)) {
       return {cartesian: null, cartographic: null};
@@ -153,6 +168,9 @@ export default class TrackRendering {
     return {cartesian, cartographic: null};
   }
 
+  /**
+   * Lifts a raw position array into world coordinates, applying the current platform transform when needed.
+   */
   _toWorldPosition(positionArray, frame) {
     if (frame === "platform") {
       if (!this.platformTransform) {
@@ -165,6 +183,9 @@ export default class TrackRendering {
     return Cartesian3.fromArray(positionArray);
   }
 
+  /**
+   * Creates the platform billboard if missing, otherwise nudges it to the new location.
+   */
   _upsertPlatformEntity(position, trackerId) {
     if (!this.platformEntity) {
       const platformIcon = getPlatformIconDescriptor();
@@ -197,6 +218,9 @@ export default class TrackRendering {
     }
   }
 
+  /**
+   * Ensures a billboard exists for the given track id and appends the latest sample to its position history.
+   */
   _upsertTrackEntity(trackId, worldPosition, label, sampleTime, iconDescriptor) {
     const entityId = `track-${trackId}`;
     let entity = this.tracks.get(trackId);
@@ -310,6 +334,9 @@ export default class TrackRendering {
     return entity.position;
   }
 
+  /**
+   * Pushes a 3D sample to the surface so we can draw a line-of-sight polyline down to the ground.
+   */
   _projectTrackPosition(worldPosition) {
     if (!worldPosition) {
       return {position: null, ground: null};
@@ -360,6 +387,9 @@ export default class TrackRendering {
     }
   }
 
+  /**
+   * Builds a Cesium `SampledPositionProperty` configured for smooth interpolation between samples.
+   */
   _createPositionProperty() {
     const property = new SampledPositionProperty();
     property.setInterpolationOptions({
@@ -405,6 +435,9 @@ export default class TrackRendering {
     this.trackGroundPositions.clear();
   }
 
+  /**
+   * Chooses a timestamp for the latest sample so Cesium can interpolate motion correctly.
+   */
   _getSampleTime(message) {
     const timestamp = message?.timestamp;
     if (typeof timestamp === "number" && Number.isFinite(timestamp)) {

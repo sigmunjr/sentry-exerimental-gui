@@ -46,6 +46,9 @@ function ensureWindowLayer() {
 }
 
 export default class Toolbar {
+  /**
+   * Renders the dock of toolbar buttons and manages floating tool windows backed by HTML+JS modules.
+   */
   constructor(containerId = DEFAULT_CONTAINER_ID) {
     const host = document.getElementById(containerId);
     if (!host) {
@@ -64,6 +67,9 @@ export default class Toolbar {
     this._windowCascadeOffset = 0;
   }
 
+  /**
+   * Registers a new button and associates it with lazy-loaded HTML and JS modules.
+   */
   register(buttonText, buttonSvg, htmlPath, jsPath) {
     const toolId = buttonText.toLowerCase().replace(/\s+/g, "-");
     if (this._tools.has(toolId)) {
@@ -186,6 +192,7 @@ export default class Toolbar {
   }
 
   async _loadTool(tool) {
+    // Fetch the HTML fragment and module for the tool window, wiring a cleanup hook when provided.
     if (!tool.window?.contentEl) {
       return;
     }
