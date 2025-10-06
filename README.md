@@ -72,13 +72,13 @@ Set the websocket endpoint with `VITE_WS_URL` (defaults to `ws://localhost:8765`
 
 1. Start the simulator (optional):
    ```bash
-   python python_tools/simulate_ws_messages.py --rate 2.0 --frame platform --platform-frame Cartographic
+   python python_tools/simulate_ws_messages.py --rate 20.0 --frame platform --platform-frame Cartographic
    ```
 2. Run the Vite dev server:
    ```bash
    npm run dev
    ```
-3. Open the URL reported by Vite (usually `http://localhost:5173`).
+3. Open the URL reported by Vite (usually `http://localhost:8080`).
 
 The toolbar’s **Tracks** panel displays connection status, last update time, and active track count. Track entities appear in the Cesium view and update as messages arrive. Tracks disappear when omitted from subsequent `TrackerState` updates.
 

@@ -1,11 +1,17 @@
 import {
+  Cartesian2,
   Cartesian3,
+  Cartographic,
   Credit,
+  Ellipsoid,
   IonImageryProvider,
   Math as CesiumMath,
+  SceneMode,
   Terrain,
   Viewer,
   WebMapTileServiceImageryProvider,
+  WebMercatorProjection,
+  Rectangle,
 } from "cesium";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import "./style.css";
@@ -21,6 +27,7 @@ import systemMonitorIcon from "./assets/toolbar_icons/system_monitor.svg?raw";
 import connectionsIcon from "./assets/toolbar_icons/connections.svg?raw";
 import simulationIcon from "./assets/toolbar_icons/test_simulation.svg?raw";
 
+// Create the Cesium Viewer. This is the core map widget that renders the globe and entities.
 const viewer = new Viewer("cesiumContainer", {
   terrain: Terrain.NONE,
   imageryProvider: new IonImageryProvider({assetId: 2}),
@@ -29,6 +36,21 @@ const viewer = new Viewer("cesiumContainer", {
   animation: false,
 });
 globalThis.cesiumViewer = viewer;
+
+// Keep the selection indicator aligned with the selected entity. Cesium leaves it at the
+// camera focus by default which can be confusing for new operators.
+viewer.selectedEntityChanged.addEventListener((entity) => {
+  if (!entity) return;
+  const time = viewer.clock.currentTime;
+  let pos = entity.position && entity.position.getValue(time);
+  if (entity.polyline) {
+    let pos2 = entity.polyline.positions.getValue(time)[0];
+    viewer.selectionIndicator.viewModel.position = pos2;
+  } else if (pos) {
+    // Move the glowing pin to the billboard anchor
+    viewer.selectionIndicator.viewModel.position = pos;
+  }
+});
 
 const layers = viewer.imageryLayers;
 if (layers.length > 0) {
@@ -104,6 +126,48 @@ const cameraRenderer = new CameraFrustumRendering(viewer);
 globalThis.cameraRenderer = cameraRenderer;
 const appEvents = new EventTarget();
 globalThis.appEvents = appEvents;
+
+const defaultProjection = viewer.scene.mapProjection;
+const MIN_CAMERA_HEIGHT = 10.0;
+const MORPH_DURATION_SECONDS = 0.8;
+
+let is2DMode = false;
+let isTransitioning = false;
+let stored3DView = null;
+let stored2DView = null;
+
+// Lightweight UI button that lets operators flip between 3D and 2D without opening the toolbar.
+const sceneModeButton = document.createElement("button");
+sceneModeButton.id = "sceneModeToggle";
+sceneModeButton.type = "button";
+document.body.appendChild(sceneModeButton);
+
+function updateSceneModeButton() {
+  if (is2DMode) {
+    sceneModeButton.textContent = "3D";
+    sceneModeButton.title = "Switch to 3D";
+  } else {
+    sceneModeButton.textContent = "2D";
+    sceneModeButton.title = "Switch to 2D";
+  }
+}
+
+updateSceneModeButton();
+
+sceneModeButton.addEventListener("click", () => {
+  if (isTransitioning) {
+    return;
+  }
+  isTransitioning = true;
+  const next = is2DMode ? switchTo3D() : switchTo2D();
+  Promise.resolve(next)
+    .catch((error) => {
+      console.error("Failed to toggle scene mode", error);
+    })
+    .finally(() => {
+      isTransitioning = false;
+    });
+});
 
 const wsUrl = import.meta.env.VITE_WS_URL || "ws://localhost:8765";
 globalThis.defaultWebsocketUrl = wsUrl;
@@ -197,6 +261,223 @@ function setupWebsocketConnection(url = wsUrl) {
   }
 
   return connection;
+}
+
+function getCameraFocus(scene, camera) {
+  const ellipsoid = scene?.globe?.ellipsoid || Ellipsoid.WGS84;
+  const canvas = scene?.canvas;
+  if (!canvas) {
+    return Cartesian3.clone(camera.position, new Cartesian3());
+  }
+
+  // Start by shooting a ray through the middle of the canvas. When the ray hits the globe we
+  // use that point as our focus. This keeps the camera transitions centered on the operator's view.
+  const windowPosition = new Cartesian2(
+    canvas.clientWidth * 0.5,
+    canvas.clientHeight * 0.5
+  );
+
+  const pickRay = camera.getPickRay(windowPosition);
+  if (pickRay && scene.globe) {
+    const pick = scene.globe.pick(pickRay, scene);
+    if (pick) {
+      return pick;
+    }
+  }
+
+  if (scene.pickPositionSupported) {
+    const pickFromDepth = scene.pickPosition(windowPosition);
+    if (pickFromDepth) {
+      return pickFromDepth;
+    }
+  }
+
+  const projected = ellipsoid.scaleToGeodeticSurface(
+    camera.position,
+    new Cartesian3()
+  );
+  return projected || Cartesian3.clone(camera.position, new Cartesian3());
+}
+
+function captureCurrentView() {
+  const focus = getCameraFocus(viewer.scene, viewer.camera);
+  const ellipsoid = viewer.scene?.globe?.ellipsoid || Ellipsoid.WGS84;
+  const focusCartographic =
+    ellipsoid.cartesianToCartographic(focus) ||
+    Cartographic.clone(viewer.camera.positionCartographic, new Cartographic());
+
+  const range = Cartesian3.distance(viewer.camera.position, focus);
+  const safeRange = Number.isFinite(range) && range > 0 ? range : viewer.camera.positionCartographic.height;
+
+  return {
+    focus,
+    focusCartographic,
+    range: Math.max(safeRange, MIN_CAMERA_HEIGHT),
+    heading: viewer.camera.heading,
+    pitch: viewer.camera.pitch,
+    roll: viewer.camera.roll,
+    positionCartesian: Cartesian3.clone(viewer.camera.position),
+  };
+}
+
+function flyToTopDown(focusCartographic, range, heading) {
+  // Move straight above the current focus point while keeping the same heading so the
+  // switch to 2D feels like a natural pivot rather than a teleport.
+  const altitude = (focusCartographic?.height || 0) + Math.max(range, MIN_CAMERA_HEIGHT);
+  const destination = Cartesian3.fromRadians(
+    focusCartographic.longitude,
+    focusCartographic.latitude,
+    altitude
+  );
+
+  return new Promise((resolve) => {
+    viewer.camera.flyTo({
+      destination,
+      orientation: {
+        heading,
+        pitch: -CesiumMath.PI_OVER_TWO,
+        roll: 0.0,
+      },
+      duration: 1.0,
+      complete: resolve,
+      cancel: resolve,
+    });
+  });
+}
+
+function morphScene(startMorph, duration = MORPH_DURATION_SECONDS) {
+  // Cesium scene morphing is asynchronous. Wrap it in a promise so our callers can await
+  // the moment the engine finishes shuffling terrain and imagery tiles.
+  return new Promise((resolve) => {
+    let settled = false;
+    const remove = viewer.scene.morphComplete.addEventListener(() => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      remove();
+      resolve();
+    });
+
+    try {
+      startMorph(duration);
+    } catch (error) {
+      console.error("Failed to start morph", error);
+      remove();
+      settled = true;
+      resolve();
+      return;
+    }
+
+    if (duration === 0) {
+      Promise.resolve().then(() => {
+        if (!settled) {
+          remove();
+          settled = true;
+          resolve();
+        }
+      });
+    } else {
+      setTimeout(() => {
+        if (!settled) {
+          remove();
+          settled = true;
+          resolve();
+        }
+      }, Math.ceil((duration + 0.1) * 1000));
+    }
+  });
+}
+
+async function switchTo2D() {
+  const snapshot = captureCurrentView();
+  stored3DView = snapshot;
+
+  await flyToTopDown(snapshot.focusCartographic, snapshot.range, snapshot.heading);
+
+  const topDownSnapshot = captureCurrentView();
+  const ellipsoid = viewer.scene.globe?.ellipsoid || Ellipsoid.WGS84;
+  let viewRectangle = viewer.camera.computeViewRectangle(
+    ellipsoid,
+    new Rectangle()
+  );
+
+  cameraRenderer.setSceneMode("2D");
+  await morphScene((duration) => viewer.scene.morphTo2D(duration));
+
+  if (viewer.scene.mode !== SceneMode.SCENE2D) {
+    viewer.scene.morphTo2D(0);
+  }
+
+  viewer.mapProjection = new WebMercatorProjection();
+  cameraRenderer.setSceneMode("2D");
+
+  if (!viewRectangle) {
+    const clamp = CesiumMath.clamp;
+    const carto = topDownSnapshot.focusCartographic;
+    const angularDelta = Math.max(
+      CesiumMath.toRadians(0.5),
+      snapshot.range / (ellipsoid.maximumRadius * 5)
+    );
+    const west = clamp(
+      carto.longitude - angularDelta,
+      -CesiumMath.PI,
+      CesiumMath.PI
+    );
+    const east = clamp(
+      carto.longitude + angularDelta,
+      -CesiumMath.PI,
+      CesiumMath.PI
+    );
+    const south = clamp(
+      carto.latitude - angularDelta,
+      -CesiumMath.PI_OVER_TWO,
+      CesiumMath.PI_OVER_TWO
+    );
+    const north = clamp(
+      carto.latitude + angularDelta,
+      -CesiumMath.PI_OVER_TWO,
+      CesiumMath.PI_OVER_TWO
+    );
+    viewRectangle = Rectangle.fromRadians(west, south, east, north);
+  }
+
+  viewer.camera.setView({
+    destination: viewRectangle,
+  });
+
+  stored2DView = {
+    rectangle: viewRectangle,
+  };
+
+  is2DMode = true;
+  updateSceneModeButton();
+}
+
+async function switchTo3D() {
+  viewer.mapProjection = defaultProjection;
+
+  await morphScene((duration) => viewer.scene.morphTo3D(duration));
+
+  if (viewer.scene.mode !== SceneMode.SCENE3D) {
+    viewer.scene.morphTo3D(0);
+  }
+
+  const target = stored3DView || captureCurrentView();
+
+  viewer.camera.setView({
+    destination: target.positionCartesian,
+    orientation: {
+      heading: target.heading,
+      pitch: target.pitch,
+      roll: target.roll,
+    },
+  });
+
+  cameraRenderer.setSceneMode("3D");
+
+  is2DMode = false;
+  updateSceneModeButton();
 }
 
 setupWebsocketConnection(wsUrl);
