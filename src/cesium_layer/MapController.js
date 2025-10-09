@@ -1,0 +1,361 @@
+import {
+  Cartesian2,
+  Cartesian3,
+  Cartographic,
+  Credit,
+  Ellipsoid,
+  Math as CesiumMath,
+  Rectangle,
+  SceneMode,
+  WebMapTileServiceImageryProvider,
+  WebMercatorProjection,
+} from "cesium";
+
+const DEFAULT_MIN_CAMERA_HEIGHT = 10.0;
+const DEFAULT_MORPH_DURATION_SECONDS = 0.8;
+
+/**
+ * Centralises camera transitions, selection handling, and imagery setup for the Cesium map view.
+ */
+export default class MapController {
+  constructor(viewer, options = {}) {
+    if (!viewer) {
+      throw new Error("MapController requires a Cesium Viewer instance");
+    }
+
+    this.viewer = viewer;
+    this.cameraRenderer = options.cameraRenderer ?? null;
+    this.minCameraHeight = options.minCameraHeight ?? DEFAULT_MIN_CAMERA_HEIGHT;
+    this.morphDuration = options.morphDuration ?? DEFAULT_MORPH_DURATION_SECONDS;
+
+    this.defaultProjection = viewer.scene.mapProjection;
+    this.is2DMode = false;
+    this.isTransitioning = false;
+    this.stored3DView = null;
+    this.stored2DView = null;
+
+    this._configureSelectionIndicator();
+    this._applyDefaultImagery(options.imageryProvider);
+    this._setInitialView(options.initialView);
+
+    this.sceneModeButton = this._createSceneModeButton();
+    this._updateSceneModeButton();
+
+    if (this.cameraRenderer) {
+      this.cameraRenderer.setSceneMode("3D");
+    }
+  }
+
+  setCameraRenderer(renderer) {
+    this.cameraRenderer = renderer;
+    if (this.cameraRenderer) {
+      this.cameraRenderer.setSceneMode(this.is2DMode ? "2D" : "3D");
+    }
+  }
+
+  async switchTo2D() {
+    if (this.is2DMode) {
+      return;
+    }
+
+    const snapshot = this._captureCurrentView();
+    this.stored3DView = snapshot;
+
+    await this._flyToTopDown(snapshot.focusCartographic, snapshot.range, snapshot.heading);
+
+    const topDownSnapshot = this._captureCurrentView();
+    const ellipsoid = this.viewer.scene.globe?.ellipsoid || Ellipsoid.WGS84;
+    let viewRectangle = this.viewer.camera.computeViewRectangle(
+      ellipsoid,
+      new Rectangle()
+    );
+
+    this.cameraRenderer?.setSceneMode("2D");
+    await this._morphScene((duration) => this.viewer.scene.morphTo2D(duration));
+
+    if (this.viewer.scene.mode !== SceneMode.SCENE2D) {
+      this.viewer.scene.morphTo2D(0);
+    }
+
+    this.viewer.mapProjection = new WebMercatorProjection();
+    this.cameraRenderer?.setSceneMode("2D");
+
+    if (!viewRectangle) {
+      const clamp = CesiumMath.clamp;
+      const carto = topDownSnapshot.focusCartographic;
+      const angularDelta = Math.max(
+        CesiumMath.toRadians(0.5),
+        snapshot.range / (ellipsoid.maximumRadius * 5)
+      );
+      const west = clamp(carto.longitude - angularDelta, -CesiumMath.PI, CesiumMath.PI);
+      const east = clamp(carto.longitude + angularDelta, -CesiumMath.PI, CesiumMath.PI);
+      const south = clamp(
+        carto.latitude - angularDelta,
+        -CesiumMath.PI_OVER_TWO,
+        CesiumMath.PI_OVER_TWO
+      );
+      const north = clamp(
+        carto.latitude + angularDelta,
+        -CesiumMath.PI_OVER_TWO,
+        CesiumMath.PI_OVER_TWO
+      );
+      viewRectangle = Rectangle.fromRadians(west, south, east, north);
+    }
+
+    this.viewer.camera.setView({
+      destination: viewRectangle,
+    });
+
+    this.stored2DView = {
+      rectangle: viewRectangle,
+    };
+
+    this.is2DMode = true;
+    this._updateSceneModeButton();
+  }
+
+  async switchTo3D() {
+    if (!this.is2DMode) {
+      return;
+    }
+
+    this.viewer.mapProjection = this.defaultProjection;
+
+    await this._morphScene((duration) => this.viewer.scene.morphTo3D(duration));
+
+    if (this.viewer.scene.mode !== SceneMode.SCENE3D) {
+      this.viewer.scene.morphTo3D(0);
+    }
+
+    const target = this.stored3DView || this._captureCurrentView();
+
+    this.viewer.camera.setView({
+      destination: target.positionCartesian,
+      orientation: {
+        heading: target.heading,
+        pitch: target.pitch,
+        roll: target.roll,
+      },
+    });
+
+    this.cameraRenderer?.setSceneMode("3D");
+
+    this.is2DMode = false;
+    this._updateSceneModeButton();
+  }
+
+  toggleSceneMode() {
+    if (this.isTransitioning) {
+      return;
+    }
+    this.isTransitioning = true;
+    const next = this.is2DMode ? this.switchTo3D() : this.switchTo2D();
+    Promise.resolve(next)
+      .catch((error) => {
+        console.error("Failed to toggle scene mode", error);
+      })
+      .finally(() => {
+        this.isTransitioning = false;
+      });
+  }
+
+  _configureSelectionIndicator() {
+    this.viewer.selectedEntityChanged.addEventListener((entity) => {
+      if (!entity) return;
+      const time = this.viewer.clock.currentTime;
+      const selectionIndicator = this.viewer.selectionIndicator;
+      if (!selectionIndicator) {
+        return;
+      }
+      let pos = entity.position && entity.position.getValue(time);
+      if (entity.polyline) {
+        const positions = entity.polyline.positions.getValue(time);
+        if (positions && positions.length > 1) {
+          selectionIndicator.viewModel.position = positions[1];
+        }
+      } else if (pos) {
+        selectionIndicator.viewModel.position = pos;
+      }
+    });
+  }
+
+  _applyDefaultImagery(customProvider) {
+    const layers = this.viewer.imageryLayers;
+    if (layers.length > 0) {
+      layers.remove(layers.get(0), true);
+    }
+
+    const provider =
+      customProvider ||
+      new WebMapTileServiceImageryProvider({
+        url: "https://opencache.statkart.no/gatekeeper/gk/gk.open_nib_web_mercator_wmts_v2",
+        layer: "Nibcache_web_mercator_v2",
+        style: "default",
+        format: "image/jpgpng",
+        tileMatrixSetID: "default028mm",
+        maximumLevel: 19,
+        credit: new Credit("© Geovekst / Norge i bilder / Kartverket"),
+      });
+
+    layers.addImageryProvider(provider);
+  }
+
+  _setInitialView(initialView) {
+    const defaultView = {
+      destination: Cartesian3.fromDegrees(11.048924, 59.975318, 1_000),
+      orientation: {
+        heading: CesiumMath.toRadians(0.0),
+        pitch: CesiumMath.toRadians(-80.0),
+      },
+    };
+
+    this.viewer.camera.setView(initialView ?? defaultView);
+  }
+
+  _createSceneModeButton() {
+    const button = document.createElement("button");
+    button.id = "sceneModeToggle";
+    button.type = "button";
+    document.body.appendChild(button);
+    button.addEventListener("click", () => this.toggleSceneMode());
+    return button;
+  }
+
+  _updateSceneModeButton() {
+    if (!this.sceneModeButton) {
+      return;
+    }
+    if (this.is2DMode) {
+      this.sceneModeButton.textContent = "3D";
+      this.sceneModeButton.title = "Switch to 3D";
+    } else {
+      this.sceneModeButton.textContent = "2D";
+      this.sceneModeButton.title = "Switch to 2D";
+    }
+  }
+
+  _getCameraFocus() {
+    const scene = this.viewer.scene;
+    const camera = this.viewer.camera;
+    const ellipsoid = scene?.globe?.ellipsoid || Ellipsoid.WGS84;
+    const canvas = scene?.canvas;
+    if (!canvas) {
+      return Cartesian3.clone(camera.position, new Cartesian3());
+    }
+
+    const windowPosition = new Cartesian2(
+      canvas.clientWidth * 0.5,
+      canvas.clientHeight * 0.5
+    );
+
+    const pickRay = camera.getPickRay(windowPosition);
+    if (pickRay && scene.globe) {
+      const pick = scene.globe.pick(pickRay, scene);
+      if (pick) {
+        return pick;
+      }
+    }
+
+    if (scene.pickPositionSupported) {
+      const pickFromDepth = scene.pickPosition(windowPosition);
+      if (pickFromDepth) {
+        return pickFromDepth;
+      }
+    }
+
+    const projected = ellipsoid.scaleToGeodeticSurface(
+      camera.position,
+      new Cartesian3()
+    );
+    return projected || Cartesian3.clone(camera.position, new Cartesian3());
+  }
+
+  _captureCurrentView() {
+    const focus = this._getCameraFocus();
+    const ellipsoid = this.viewer.scene?.globe?.ellipsoid || Ellipsoid.WGS84;
+    const focusCartographic =
+      ellipsoid.cartesianToCartographic(focus) ||
+      Cartographic.clone(this.viewer.camera.positionCartographic, new Cartographic());
+
+    const range = Cartesian3.distance(this.viewer.camera.position, focus);
+    const safeRange =
+      Number.isFinite(range) && range > 0
+        ? range
+        : this.viewer.camera.positionCartographic.height;
+
+    return {
+      focus,
+      focusCartographic,
+      range: Math.max(safeRange, this.minCameraHeight),
+      heading: this.viewer.camera.heading,
+      pitch: this.viewer.camera.pitch,
+      roll: this.viewer.camera.roll,
+      positionCartesian: Cartesian3.clone(this.viewer.camera.position),
+    };
+  }
+
+  _flyToTopDown(focusCartographic, range, heading) {
+    const altitude = (focusCartographic?.height || 0) + Math.max(range, this.minCameraHeight);
+    const destination = Cartesian3.fromRadians(
+      focusCartographic.longitude,
+      focusCartographic.latitude,
+      altitude
+    );
+
+    return new Promise((resolve) => {
+      this.viewer.camera.flyTo({
+        destination,
+        orientation: {
+          heading,
+          pitch: -CesiumMath.PI_OVER_TWO,
+          roll: 0.0,
+        },
+        duration: 1.0,
+        complete: resolve,
+        cancel: resolve,
+      });
+    });
+  }
+
+  _morphScene(startMorph) {
+    return new Promise((resolve) => {
+      let settled = false;
+      const remove = this.viewer.scene.morphComplete.addEventListener(() => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        remove();
+        resolve();
+      });
+
+      try {
+        startMorph(this.morphDuration);
+      } catch (error) {
+        console.error("Failed to start morph", error);
+        remove();
+        settled = true;
+        resolve();
+        return;
+      }
+
+      if (this.morphDuration === 0) {
+        Promise.resolve().then(() => {
+          if (!settled) {
+            remove();
+            settled = true;
+            resolve();
+          }
+        });
+      } else {
+        setTimeout(() => {
+          if (!settled) {
+            remove();
+            settled = true;
+            resolve();
+          }
+        }, Math.ceil((this.morphDuration + 0.1) * 1000));
+      }
+    });
+  }
+}

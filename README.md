@@ -105,10 +105,31 @@ Key options:
 - `--host` (default `127.0.0.1`)
 - `--port` (default `8765`)
 - `--frame` (`platform` or `E`) – reference frame for `TrackerState.objects`
+- `--tracks-ecef` – shortcut that forces `frame="E"` so track positions are emitted in ECEF coordinates
 - `--platform-frame` (`Cartographic` or `E`) – reference frame for `PlatformInfo.translation`
 - `--rate` (updates per second)
 
 Use `Ctrl+C` to stop the simulator gracefully.
+
+### Recording live data
+
+Capture real websocket traffic for offline debugging:
+
+```bash
+python python_tools/record_sentry_ws_messages.py --url ws://tracker-host:8765 --output recordings/latest.pkl
+```
+
+The resulting pickle stores each message, its arrival timestamp, and the delta time since the previous payload.
+
+### Replaying a capture
+
+Serve a previously recorded session back to the GUI:
+
+```bash
+python python_tools/play_sentry_ws_messages.py --input recordings/latest.pkl --rate 1.0 --loop
+```
+
+Use `--rate` to slow down or accelerate playback (e.g. `0.5` for half-speed, `2.0` for double-speed). `--loop` keeps the recording running until interrupted with `Ctrl+C`.
 
 ## Testing
 

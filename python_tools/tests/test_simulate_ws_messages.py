@@ -1,10 +1,12 @@
 import math
+import sys
 from python_tools.simulate_ws_messages import (
   TrackerSimulation,
   build_platform_info,
   build_tracker_state,
   quaternion_from_euler,
   rotate_vector,
+  parse_args,
 )
 
 
@@ -31,7 +33,7 @@ def test_build_helpers_preserve_structure():
 
 def test_tracker_simulation_step_generates_tracks():
   simulation = TrackerSimulation(track_count=3)
-  platform_info, tracker_state = simulation.step(frame="platform")
+  platform_info, tracker_state, camera_pose = simulation.step(frame="platform")
 
   assert platform_info["type"] == "PlatformInfo"
   assert platform_info["frame"] == "Cartographic"
@@ -39,14 +41,16 @@ def test_tracker_simulation_step_generates_tracks():
   assert tracker_state["frame"] == "platform"
   assert len(tracker_state["objects"]) == 3
 
+  assert camera_pose["type"] == "CameraPoseParcel"
+
   ids = {obj["id"] for obj in tracker_state["objects"]}
   assert len(ids) == 3
 
 
 def test_tracker_simulation_supports_e_frame():
   simulation = TrackerSimulation(track_count=1)
-  _, platform_frame = simulation.step(frame="platform", platform_frame="Cartographic")
-  _, earth_frame = simulation.step(frame="E", platform_frame="Cartographic")
+  _, platform_frame, _ = simulation.step(frame="platform", platform_frame="Cartographic")
+  _, earth_frame, _ = simulation.step(frame="E", platform_frame="Cartographic")
 
   pos_platform = platform_frame["objects"][0]["pos"]
   pos_earth = earth_frame["objects"][0]["pos"]
@@ -56,8 +60,14 @@ def test_tracker_simulation_supports_e_frame():
 
 def test_platform_info_e_frame_translation():
   simulation = TrackerSimulation(track_count=1)
-  platform_info, _ = simulation.step(frame="E", platform_frame="E")
+  platform_info, _, _ = simulation.step(frame="E", platform_frame="E")
 
   assert platform_info["frame"] == "E"
   assert len(platform_info["translation"]) == 3
   assert all(isinstance(value, float) for value in platform_info["translation"])
+
+
+def test_tracks_ecef_flag_sets_frame(monkeypatch):
+  monkeypatch.setattr(sys, "argv", ["simulate_ws_messages.py", "--tracks-ecef"])
+  args = parse_args()
+  assert args.frame == "E"

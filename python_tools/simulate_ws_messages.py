@@ -325,13 +325,21 @@ def parse_args() -> argparse.Namespace:
   parser.add_argument("--port", type=int, default=8765, help="Port for websocket server")
   parser.add_argument("--frame", choices=["platform", "E"], default="platform", help="Reference frame for track positions")
   parser.add_argument(
+    "--tracks-ecef",
+    action="store_true",
+    help="Emit TrackerState messages with frame='E' (ECEF coordinates). Overrides --frame when set.",
+  )
+  parser.add_argument(
     "--platform-frame",
     choices=["Cartographic", "E"],
     default="Cartographic",
     help="Reference frame for platform translation values",
   )
   parser.add_argument("--rate", type=float, default=20.0, help="Broadcast rate in Hz")
-  return parser.parse_args()
+  args = parser.parse_args()
+  if getattr(args, "tracks_ecef", False):
+    args.frame = "E"
+  return args
 
 
 def main() -> None:
