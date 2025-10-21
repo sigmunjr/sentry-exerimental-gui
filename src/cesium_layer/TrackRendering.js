@@ -113,11 +113,11 @@ export default class TrackRendering {
       const label = object.label ?? `Track ${id}`;
       const iconDescriptor = getTargetIconDescriptor(label);
       const entity = this._upsertTrackEntity(
-        id,
-        worldPosition,
-        label,
-        sampleTime,
-        iconDescriptor
+          id,
+          worldPosition,
+          label,
+          sampleTime,
+          iconDescriptor
       );
       seenIds.add(id);
       this.trackMetadata.set(id, {
@@ -279,7 +279,7 @@ export default class TrackRendering {
 
     if (!entity._trackPolylineCallback) {
       entity._trackPolylineCallback = new CallbackProperty((time, result) => (
-        this._getTrackPolylinePositions(trackId, entity, time, result)
+          this._getTrackPolylinePositions(trackId, entity, time, result)
       ), false);
     }
 
@@ -362,9 +362,9 @@ export default class TrackRendering {
     const altitude = initialAltitude !== undefined ? initialAltitude : surfaceHeight;
     const adjustedHeight = altitude < surfaceHeight ? surfaceHeight + 20 : altitude;
     const adjustedPosition = Cartesian3.fromRadians(
-      cartographic.longitude,
-      cartographic.latitude,
-      adjustedHeight
+        cartographic.longitude,
+        cartographic.latitude,
+        adjustedHeight
     );
 
     return {

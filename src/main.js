@@ -13,6 +13,9 @@ import targetListIcon from "./assets/toolbar_icons/tracks.svg?raw";
 import systemMonitorIcon from "./assets/toolbar_icons/system_monitor.svg?raw";
 import connectionsIcon from "./assets/toolbar_icons/connections.svg?raw";
 import simulationIcon from "./assets/toolbar_icons/test_simulation.svg?raw";
+import targetSelectorIcon from "./assets/toolbar_icons/desktop-svgrepo-com.svg?raw"
+import SimulatorRendering from "./cesium_layer/SimulatorRendering.js";
+import TargetSelectorRendering from "./cesium_layer/TargetSelectorRendering.js";
 
 /**
  * Application entry point. This module builds the Cesium viewer, attaches the overlay UI,
@@ -29,34 +32,15 @@ const viewer = new Viewer("cesiumContainer", {
 globalThis.cesiumViewer = viewer;
 
 const toolbar = new Toolbar();
-toolbar.register(
-  "Target List",
-  targetListIcon,
-  "../button_overlay/tools/target_list.html",
-  "../button_overlay/tools/target_list.js"
-);
-const systemMonitorToolId = toolbar.register(
-  "System Monitor",
-  systemMonitorIcon,
-  "../button_overlay/tools/system_monitor.html",
-  "../button_overlay/tools/system_monitor.js"
-);
-toolbar.register(
-  "Connections",
-  connectionsIcon,
-  "../button_overlay/tools/connections.html",
-  "../button_overlay/tools/connections.js"
-);
-toolbar.register(
-  "Simulation Manager",
-  simulationIcon,
-  "../button_overlay/tools/simulation_manager.html",
-  "../button_overlay/tools/simulation_manager.js"
-);
+toolbar.register("Target List", targetListIcon, "../button_overlay/tools/target_list.html", "../button_overlay/tools/target_list.js");
+const systemMonitorToolId = toolbar.register("System Monitor", systemMonitorIcon, "../button_overlay/tools/system_monitor.html", "../button_overlay/tools/system_monitor.js");
+toolbar.register("Connections", connectionsIcon, "../button_overlay/tools/connections.html", "../button_overlay/tools/connections.js");
+toolbar.register("Simulation Manager", simulationIcon, "../button_overlay/tools/simulation_manager.html", "../button_overlay/tools/simulation_manager.js");
+toolbar.register("Target Selector Manager", targetSelectorIcon, "../button_overlay/tools/target_selector_manager.html", "../button_overlay/tools/target_selector_manager.js");
 
 toolbar
-  .activate(systemMonitorToolId)
-  .catch((error) => console.error("Failed to open System Monitor", error));
+    .activate(systemMonitorToolId)
+    .catch((error) => console.error("Failed to open System Monitor", error));
 
 const inputMapping = new InputMapping(defaultActionMap);
 inputMapping.registerAction("log-track-selection", ({payload}) => {
@@ -66,20 +50,30 @@ inputMapping.registerAction("log-track-selection", ({payload}) => {
   }
 });
 inputMapping.overrideMapping("cesium-entity-selected", "log-track-selection");
-inputMapping.registerEvent(
-  fromCesiumEvent(viewer.selectedEntityChanged),
-  "cesium-entity-selected",
-  (entity) => entity
-);
+inputMapping.registerEvent(fromCesiumEvent(viewer.selectedEntityChanged), "cesium-entity-selected", (entity) => entity);
 
+const appEvents = new EventTarget();
+globalThis.appEvents = appEvents;
 const trackRenderer = new TrackRendering(viewer);
 globalThis.trackRenderer = trackRenderer;
 const cameraRenderer = new CameraFrustumRendering(viewer);
 globalThis.cameraRenderer = cameraRenderer;
+const simulatorRenderer = new SimulatorRendering();
+globalThis.simulatorRenderer = simulatorRenderer;
+const targetSelectorRenderer = new TargetSelectorRendering(viewer, appEvents);
+globalThis.targetSelectorRenderer = targetSelectorRenderer;
 const mapController = new MapController(viewer, {cameraRenderer});
 globalThis.mapController = mapController;
-const appEvents = new EventTarget();
-globalThis.appEvents = appEvents;
+
+
+const persistentParams = {
+  simulatorInfo: null,
+  protectArea: null,
+  initialProtectArea: null, // Used to reset protect area to the initial received
+  targetSelectorParams: null,
+  initialTargetSelectorParams: null,
+}; // TODO: Find some cleaner way of storing persistent parameters ? - how is it done for Connections.js?
+globalThis.persistentAppParams = persistentParams;
 
 const wsUrl = import.meta.env.VITE_WS_URL || "ws://localhost:8765";
 globalThis.defaultWebsocketUrl = wsUrl;
@@ -88,9 +82,7 @@ let activeWebsocket = null;
 let activeWebsocketCleanup = null;
 
 function dispatchConnectionStatus(connected, url) {
-  appEvents.dispatchEvent(
-    new CustomEvent("connection-status", {detail: {connected, url}})
-  );
+  appEvents.dispatchEvent(new CustomEvent("connection-status", {detail: {connected, url}}));
 }
 
 /**
@@ -112,47 +104,64 @@ function setupWebsocketConnection(url = wsUrl) {
 
   const unsubscribers = [];
 
-  unsubscribers.push(
-    connection.subscribe(() => {
-      globalThis.activeWebsocketUrl = connection.url;
-      dispatchConnectionStatus(true, connection.url);
-    }, "connect")
-  );
+  unsubscribers.push(connection.subscribe(() => {
+    globalThis.activeWebsocketUrl = connection.url;
+    dispatchConnectionStatus(true, connection.url);
+  }, "connect"));
 
-  unsubscribers.push(
-    connection.subscribe(() => {
-      dispatchConnectionStatus(false, connection.url);
-    }, "disconnect")
-  );
+  unsubscribers.push(connection.subscribe(() => {
+    dispatchConnectionStatus(false, connection.url);
+  }, "disconnect"));
 
-  unsubscribers.push(
-    connection.subscribe((message) => {
-      const summary = trackRenderer.handleTrackerState(message);
-      appEvents.dispatchEvent(
-        new CustomEvent("tracker-state", {detail: summary})
-      );
-    }, "TrackerState")
-  );
+  unsubscribers.push(connection.subscribe((message) => {
+    const summary = trackRenderer.handleTrackerState(message);
+    appEvents.dispatchEvent(new CustomEvent("tracker-state", {detail: summary}));
+  }, "TrackerState"));
 
-  unsubscribers.push(
-    connection.subscribe((message) => {
-      const info = trackRenderer.handlePlatformInfo(message);
-      if (info) {
-        cameraRenderer.setPlatformTransform(trackRenderer.platformTransform);
-        appEvents.dispatchEvent(
-          new CustomEvent("platform-info", {detail: info})
-        );
-      }
-    }, "PlatformInfo")
-  );
+  unsubscribers.push(connection.subscribe((message) => {
+    const info = trackRenderer.handlePlatformInfo(message);
+    if (info) {
+      cameraRenderer.setPlatformTransform(trackRenderer.platformTransform);
+      appEvents.dispatchEvent(new CustomEvent("platform-info", {detail: info}));
+    }
+  }, "PlatformInfo"));
 
-  unsubscribers.push(
-    connection.subscribe((message) => {
-      cameraRenderer.handleCameraPose(message, {
-        platformTransform: trackRenderer.platformTransform,
-      });
-    }, "CameraPoseParcel")
-  );
+  unsubscribers.push(connection.subscribe((message) => {
+    cameraRenderer.handleCameraPose(message, {
+      platformTransform: trackRenderer.platformTransform,
+    });
+  }, "CameraPoseParcel"));
+
+  unsubscribers.push(connection.subscribe((message) => {
+    console.log("Received sim init msg");
+    const simulatorInfo = simulatorRenderer.handleSimulatorInitMessage(message);
+    if (simulatorInfo) {
+      console.log("Dispatching sim init event");
+      console.log(simulatorInfo)
+      globalThis.persistentAppParams.simulatorInfo = simulatorInfo;
+      appEvents.dispatchEvent(new CustomEvent("simulator-init", {detail: simulatorInfo}));
+    }
+  }, "SimulatorInit"))
+
+  unsubscribers.push(connection.subscribe((message) => {
+    console.log("Received target selector params msg")
+    const targetSelectorParams = targetSelectorRenderer.handleTargetSelectorConfig(message);
+    if (targetSelectorParams) {
+      globalThis.persistentAppParams.targetSelectorParams = targetSelectorParams;
+      globalThis.persistentAppParams.initialTargetSelectorParams = targetSelectorParams;
+      appEvents.dispatchEvent(new CustomEvent("target-selector-params", {detail: targetSelectorParams}));
+    }
+  }, "TargetSelectorParams"))
+
+  unsubscribers.push(connection.subscribe((message) => {
+    console.log("Received protect area msg")
+    const protectArea = targetSelectorRenderer.handleProtectArea(message)
+    if (protectArea) {
+      globalThis.persistentAppParams.protectArea = protectArea;
+      globalThis.persistentAppParams.initialProtectArea = protectArea;
+      appEvents.dispatchEvent(new CustomEvent("target-selector-area", {detail: protectArea}));
+    }
+  }, "ProtectArea"))
 
   activeWebsocket = connection;
   activeWebsocketCleanup = () => {

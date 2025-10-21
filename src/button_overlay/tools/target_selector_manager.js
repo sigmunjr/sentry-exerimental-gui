@@ -1,0 +1,388 @@
+import {Cartographic, Math as CesiumMath, ScreenSpaceEventHandler, ScreenSpaceEventType} from "cesium";
+
+function getViewer() {
+  return globalThis.cesiumViewer;
+}
+
+function getAppEvents() {
+  return globalThis.appEvents;
+}
+
+function loadProtectArea() {
+  return globalThis.persistentAppParams.protectArea;
+}
+
+function resetProtectArea() {
+  globalThis.persistentAppParams.protectArea = globalThis.persistentAppParams.initialProtectArea;
+  return globalThis.persistentAppParams.initialProtectArea;
+}
+
+function loadTargetSelectorParams() {
+  return globalThis.persistentAppParams.targetSelectorParams;
+}
+
+function resetTargetSelectorParams() {
+  globalThis.persistentAppParams.targetSelectorParams = globalThis.persistentAppParams.initialTargetSelectorParams;
+  return globalThis.persistentAppParams.initialTargetSelectorParams;
+}
+
+function getWebsocket() {
+  return globalThis.websocketConnection;
+}
+
+function pickCartographic(viewer, position) {
+  if (!viewer || !viewer.scene || !viewer.camera) {
+    return null;
+  }
+  const scene = viewer.scene;
+  let cartesian = null;
+  if (scene.pickPositionSupported) {
+    cartesian = scene.pickPosition(position);
+  }
+  if (!cartesian) {
+    const ray = viewer.camera.getPickRay(position);
+    cartesian = ray ? scene.globe.pick(ray, scene) : null;
+  }
+  if (!cartesian) {
+    return null;
+  }
+  return Cartographic.fromCartesian(cartesian);
+}
+
+function toDegrees(cartographic) {
+  return [
+    CesiumMath.toDegrees(cartographic.latitude),
+    CesiumMath.toDegrees(cartographic.longitude),
+  ];
+}
+
+export default function initTargetSelectorManager(container) {
+  // Protect area:
+  const addAreaBtn = container.querySelector("[data-add-area]");
+  const cancelAreaBtn = container.querySelector("[data-area-cancel]");
+  const removeAreaBtn = container.querySelector("[data-remove-area]");
+  const resetAreaBtn = container.querySelector("[data-reset-area]");
+  let areaVertices = null;
+  let optionalProtectArea = loadProtectArea();
+  if (optionalProtectArea) {
+    removeAreaBtn.hidden = false;
+  }
+
+  // Target selector params
+  const reconfigureBtn = container.querySelector("[data-config-params]");
+  const cancelReconfigureBtn = container.querySelector("[data-config-close]");
+  const saveSelectionBtn = container.querySelector("[data-save-selection]");
+  const resetParameterSelectionBtn = container.querySelector("[data-reset-selection]");
+  const parametersEl = container.querySelector("[data-parameter-container]");
+
+  const statusEl = container.querySelector("[data-selector-status]");
+  const events = getAppEvents();
+  const viewer = getViewer();
+  let savedParametersStruct = loadTargetSelectorParams();
+  if (savedParametersStruct) {
+    reconfigureBtn.hidden = false;
+  }
+  let parameterSelection = null;
+
+  if (!addAreaBtn || !cancelAreaBtn || !removeAreaBtn || !resetAreaBtn ||
+      !reconfigureBtn || !cancelReconfigureBtn || !saveSelectionBtn ||
+      !parametersEl || !statusEl) {
+    throw new Error("Simulation manager missing required elements");
+  }
+
+  if (!viewer) {
+    statusEl.textContent = "Viewer unavailable.";
+    return () => {
+    };
+  }
+
+  let areaHandler = null;
+  let areaListening = false;
+  let reconfiguring = false;
+
+  function setStatus(message) {
+    statusEl.textContent = message;
+  }
+
+
+  function createConfigurationMenu(parameterStruct) {
+    parametersEl.innerHTML = "";
+    parameterSelection = {};
+    for (const name in parameterStruct) {
+      const config = parameterStruct[name];
+      parameterSelection[name] = config.value;
+      const row = document.createElement("div");
+      const label = document.createElement("label");
+      label.textContent = `${name}: `;
+      row.appendChild(label);
+
+      const range = document.createElement("input");
+      range.type = "range";
+      range.min = config.lower;
+      range.max = config.upper;
+      range.step = config.step;
+      range.value = config.value;
+      range.style.width = "120px";
+
+      const num = document.createElement("input");
+      num.type = "number";
+      num.min = config.lower;
+      num.max = config.upper;
+      num.step = config.step;
+      num.value = config.value;
+      num.style.width = "60px";
+      num.style.marginLeft = "5px";
+
+      // Sync range <-> number
+      range.oninput = () => {
+        num.value = range.value;
+        parameterSelection[name] = parseFloat(range.value);
+      };
+      num.oninput = () => {
+        range.value = num.value;
+        parameterSelection[name] = parseFloat(num.value);
+      };
+
+      row.appendChild(range);
+      row.appendChild(num);
+      parametersEl.appendChild(row);
+    }
+  }
+
+  function setAreaListening(active) {
+    areaListening = active;
+    addAreaBtn.disabled = active;
+    addAreaBtn.textContent = active ? "Listening…" : "Start protect area picker";
+    cancelAreaBtn.hidden = !active;
+    if (!active) {
+      if (areaHandler) {
+        areaHandler.destroy();
+        areaHandler = null;
+      }
+    }
+  }
+
+  function setReconfigureListening(active) {
+    reconfiguring = active;
+    reconfigureBtn.disabled = active;
+    reconfigureBtn.textContent = active ? "Reconfiguring…" : "Configure selection parameters";
+    cancelReconfigureBtn.hidden = !active;
+    saveSelectionBtn.hidden = !active
+    if (active) {
+      createConfigurationMenu(savedParametersStruct);
+    } else {
+      parametersEl.innerHTML = "";
+    }
+  }
+
+  // Function for sending the protect area - should be triggered after pressing add area button followed by a right
+  // mouse press. Before actually sending to simulator, have some check that there are at least three non-collinear
+  // points. Then find convex hull and send that to simulator/sentry
+
+  function handleAreaLeftClick(event) {
+    const cartographic = pickCartographic(viewer, event.position);
+    if (!cartographic) {
+      setStatus("Click did not intersect terrain.");
+      return;
+    }
+    areaVertices.push(toDegrees(cartographic));
+  }
+
+  function handleAreaRightClick() {
+    sendProtectArea();
+    areaVertices = null;
+    setAreaListening(false);
+  }
+
+  function removeArea() {
+    const websocket = getWebsocket();
+    if (!websocket) {
+      setStatus("No websocket connection available.");
+      return;
+    }
+    const payload = {
+      type: "RemoveProtectArea",
+    };
+    try {
+      websocket.send(payload);
+      setStatus(`Sent RemoveProtectArea`);
+      events.dispatchEvent(new CustomEvent("update-protect-area", {detail: null}))
+      optionalProtectArea = null;
+      removeAreaBtn.hidden = true;
+      resetAreaBtn.hidden = false;
+    } catch (error) {
+      console.error("Failed to send simulation command", error);
+      setStatus("Failed to send command. Check websocket status.");
+    }
+  }
+
+  function resetArea() {
+    resetAreaBtn.hidden = true;
+    resetProtectArea();
+    optionalProtectArea = loadProtectArea();
+    if (optionalProtectArea && optionalProtectArea.length >= 3) {
+      removeAreaBtn.hidden = false;
+    }
+    events.dispatchEvent(new CustomEvent("update-protect-area", {detail: optionalProtectArea}))
+  }
+
+  function sendProtectArea() {
+    const websocket = getWebsocket();
+    if (!websocket) {
+      setStatus("No websocket connection available.");
+      return;
+    }
+    if (areaVertices && Array.isArray(areaVertices) && areaVertices.length < 3) {
+      setStatus("Failed to send protect area - at least three non-collinear vertices needed");
+      return;
+    }
+    // TODO: Add check/convert to convex hull in correct order
+    const payload = {
+      type: "ProtectArea",
+      vertices: areaVertices,
+    }
+    try {
+      websocket.send(payload);
+      globalThis.persistentAppParams.protectArea = areaVertices;
+      events.dispatchEvent(new CustomEvent("update-protect-area", {detail: areaVertices}))
+      setStatus('Sent Protect area');
+      removeAreaBtn.hidden = false;
+      resetAreaBtn.hidden = false;
+    } catch (error) {
+      console.error("Failed to send simulation command", error);
+      setStatus("Failed to send command. Check websocket status.");
+    }
+  }
+
+  function sendParameterSelection() {
+    const websocket = getWebsocket();
+    if (!websocket) {
+      setStatus("No websocket connection available.");
+      return;
+    }
+    if (!parameterSelection) {
+      setStatus("No parameters selected");
+    }
+    const payload = {
+      type: "UpdateTargetSelectorParams",
+      params: parameterSelection,
+    }
+    try {
+      websocket.send(payload);
+      setStatus('Sent target selector parameters area');
+      globalThis.persistentAppParams.targetSelectorParams = parameterStructWithBounds(parameterSelection);
+      savedParametersStruct = parameterStructWithBounds(parameterSelection);
+      removeAreaBtn.hidden = false;
+      resetAreaBtn.hidden = false;
+    } catch (error) {
+      console.error("Failed to send simulation command", error);
+      setStatus("Failed to send command. Check websocket status.");
+    }
+  }
+
+  function parameterStructWithBounds(parameterStruct) {
+    let parametersWithBounds = {};
+    for (const name in parameterStruct) {
+      parametersWithBounds[name] = {
+        lower: savedParametersStruct[name].lower,
+        upper: savedParametersStruct[name].upper,
+        step: savedParametersStruct[name].step,
+        value: parameterStruct[name],
+      };
+    }
+    return parametersWithBounds;
+  }
+
+  // TODO: reset - undefined
+  function handleSelectorParams(event) {
+    // Actually need params to be on the correct format, for now do some printing
+    setStatus("Received parameters");
+    savedParametersStruct = event.parameters;
+    if (reconfiguring) {
+      createConfigurationMenu(savedParametersStruct);
+    }
+  }
+
+  function handleProtectArea() {
+    // Add functionality for drawing the protect area
+    setStatus("Received area");
+    removeAreaBtn.hidden = false;
+  }
+
+  function startAreaListening() {
+    if (areaListening) {
+      return;
+    }
+    areaVertices = []
+    areaHandler = new ScreenSpaceEventHandler(viewer.scene.canvas);
+    areaHandler.setInputAction(handleAreaLeftClick, ScreenSpaceEventType.LEFT_CLICK);
+    areaHandler.setInputAction(handleAreaRightClick, ScreenSpaceEventType.RIGHT_CLICK);
+    setAreaListening(true);
+  }
+
+  function cancelAreaListening() {
+    setAreaListening(false);
+  }
+
+  function startReconfiguring() {
+    if (reconfiguring) {
+      return;
+    }
+    setReconfigureListening(true);
+  }
+
+  function cancelReconfiguring() {
+    setReconfigureListening(false);
+    resetParameterSelectionBtn.hidden = false;
+  }
+
+  function saveConfiguration() {
+    sendParameterSelection();
+    resetParameterSelectionBtn.hidden = false;
+  }
+
+  function resetConfiguration() {
+    console.log("Attempting resetting");
+    savedParametersStruct = resetTargetSelectorParams();
+    if (reconfiguring) {
+      createConfigurationMenu(savedParametersStruct);
+    }
+    resetParameterSelectionBtn.hidden = true;
+  }
+
+  // Handle incoming messages
+  events.addEventListener("target-selector-params", handleSelectorParams);
+  events.addEventListener("target-selector-area", handleProtectArea);
+
+  // Handle button presses
+  addAreaBtn.addEventListener("click", startAreaListening);
+  cancelAreaBtn.addEventListener("click", cancelAreaListening);
+  removeAreaBtn.addEventListener("click", removeArea);
+  resetAreaBtn.addEventListener("click", resetArea);
+
+  // ReconfigureBtn should be hidden until the first time a configuration is available
+  reconfigureBtn.addEventListener("click", startReconfiguring);
+  cancelReconfigureBtn.addEventListener("click", cancelReconfiguring);
+  saveSelectionBtn.addEventListener("click", saveConfiguration);
+  resetParameterSelectionBtn.addEventListener("click", resetConfiguration);
+
+  return () => {
+    addAreaBtn.removeEventListener("click", startAreaListening);
+    cancelAreaBtn.removeEventListener("click", cancelAreaListening);
+    removeAreaBtn.removeEventListener("click", removeArea);
+    resetAreaBtn.removeEventListener("click", resetArea)
+    reconfigureBtn.removeEventListener("click", startReconfiguring);
+    cancelReconfigureBtn.removeEventListener("click", cancelReconfiguring);
+    saveSelectionBtn.removeEventListener("click", saveConfiguration);
+    resetParameterSelectionBtn.removeEventListener("click", resetConfiguration);
+
+    if (areaHandler) {
+      areaHandler.destroy();
+      areaHandler = null;
+    }
+  };
+
+}
+
+// TODO: For the protect area, have a ensurevalidconvexhull method on both sides
+// TODO: Set prioritized target manually
