@@ -29,6 +29,7 @@ const viewer = new Viewer("cesiumContainer", {
   timeline: false,
   animation: false,
 });
+
 globalThis.cesiumViewer = viewer;
 
 const toolbar = new Toolbar();
@@ -49,6 +50,7 @@ inputMapping.registerAction("log-track-selection", ({payload}) => {
     console.info("Selected entity", payload?.id ?? payload?.name ?? payload);
   }
 });
+
 inputMapping.overrideMapping("cesium-entity-selected", "log-track-selection");
 inputMapping.registerEvent(fromCesiumEvent(viewer.selectedEntityChanged), "cesium-entity-selected", (entity) => entity);
 
@@ -137,14 +139,6 @@ function setupWebsocketConnection(url = wsUrl) {
   }, "TrackerState"));
 
   unsubscribers.push(connection.subscribe((message) => {
-    const info = trackRenderer.handlePlatformInfo(message);
-    if (info) {
-      cameraRenderer.setPlatformTransform(trackRenderer.platformTransform);
-      appEvents.dispatchEvent(new CustomEvent("platform-info", {detail: info}));
-    }
-  }, "PlatformInfo"));
-
-  unsubscribers.push(connection.subscribe((message) => {
     cameraRenderer.handleCameraPose(message, {
       platformTransform: trackRenderer.platformTransform,
     });
@@ -184,7 +178,6 @@ function setupWebsocketConnection(url = wsUrl) {
 
   activeWebsocket = connection;
   activeWebsocketCleanup = () => {
-    console.log("Doing some cleanup here");
     unsubscribers.forEach((unsubscribe) => {
       try {
         unsubscribe();
@@ -207,7 +200,6 @@ function setupWebsocketConnection(url = wsUrl) {
 
   return connection;
 }
-
 setupWebsocketConnection(wsUrl);
 
 export {viewer, trackRenderer, appEvents, setupWebsocketConnection, mapController};
