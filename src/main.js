@@ -85,6 +85,20 @@ function dispatchConnectionStatus(connected, url) {
   appEvents.dispatchEvent(new CustomEvent("connection-status", {detail: {connected, url}}));
 }
 
+function dispatchSimulatorReset() {
+  globalThis.persistentAppParams.simulatorInfo = null;
+  appEvents.dispatchEvent(new CustomEvent("reset-simulator", {}));
+}
+
+function dispatchTargetSelectorReset() {
+  globalThis.persistentAppParams.protectArea = null;
+  globalThis.persistentAppParams.initialProtectArea = null;
+  globalThis.persistentAppParams.targetSelectorParams = null;
+  globalThis.persistentAppParams.initialTargetSelectorParams = null;
+  appEvents.dispatchEvent(new CustomEvent("update-protect-area", {detail: null}));
+  appEvents.dispatchEvent(new CustomEvent("reset-target-selector", {}));
+}
+
 /**
  * Opens a websocket and routes incoming data to renderers and UI listeners.
  * Calling this again swaps out the previous connection so only one socket stays live.
@@ -94,6 +108,8 @@ function setupWebsocketConnection(url = wsUrl) {
 
   if (activeWebsocket) {
     activeWebsocketCleanup?.();
+    dispatchSimulatorReset(activeWebsocketCleanup.url);
+    dispatchTargetSelectorReset(activeWebsocketCleanup.url);
     dispatchConnectionStatus(false, activeWebsocket.url);
     activeWebsocket.close();
   }
@@ -110,6 +126,8 @@ function setupWebsocketConnection(url = wsUrl) {
   }, "connect"));
 
   unsubscribers.push(connection.subscribe(() => {
+    dispatchSimulatorReset(connection.url);
+    dispatchTargetSelectorReset(connection.url);
     dispatchConnectionStatus(false, connection.url);
   }, "disconnect"));
 
@@ -133,15 +151,16 @@ function setupWebsocketConnection(url = wsUrl) {
   }, "CameraPoseParcel"));
 
   unsubscribers.push(connection.subscribe((message) => {
-    console.log("Received sim init msg");
-    const simulatorInfo = simulatorRenderer.handleSimulatorInitMessage(message);
-    if (simulatorInfo) {
-      console.log("Dispatching sim init event");
-      console.log(simulatorInfo)
-      globalThis.persistentAppParams.simulatorInfo = simulatorInfo;
-      appEvents.dispatchEvent(new CustomEvent("simulator-init", {detail: simulatorInfo}));
-    }
-  }, "SimulatorInit"))
+        console.log("Received sim init msg");
+        const simulatorInfo = simulatorRenderer.handleSimulatorInitMessage(message);
+        if (simulatorInfo) {
+          console.log("Dispatching sim init event");
+          console.log(simulatorInfo)
+          globalThis.persistentAppParams.simulatorInfo = simulatorInfo;
+          appEvents.dispatchEvent(new CustomEvent("simulator-init", {detail: simulatorInfo}));
+        }
+      }, "SimulatorInit"
+  ))
 
   unsubscribers.push(connection.subscribe((message) => {
     console.log("Received target selector params msg")
@@ -165,6 +184,7 @@ function setupWebsocketConnection(url = wsUrl) {
 
   activeWebsocket = connection;
   activeWebsocketCleanup = () => {
+    console.log("Doing some cleanup here");
     unsubscribers.forEach((unsubscribe) => {
       try {
         unsubscribe();

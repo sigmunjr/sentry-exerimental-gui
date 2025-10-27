@@ -10,9 +10,9 @@ function getAppEvents() {
 
 function loadScenarios() {
   if (!globalThis.persistentAppParams.simulatorInfo) {
-    return [];
+    return [[], false];
   }
-  return globalThis.persistentAppParams.simulatorInfo.scenarios;
+  return [globalThis.persistentAppParams.simulatorInfo.scenarios, true];
 }
 
 function getWebsocket() {
@@ -59,13 +59,9 @@ export default function initSimulationManager(container) {
   const scenarioSelectorEl = container.querySelector("[data-scenario-selector]");
   const scenarioStatusEl = container.querySelector("[data-scenario-status]")
   const statusEl = container.querySelector("[data-sim-status]");
-  let simulatorConnected = false;
   let selectedScenario = "";
-  // TODO: Keep track of what port was the simulator - if the port is disconnected,
-  //    simulatorConnected should be set to false
-  //    Some of the elements of this tool should also be reset - done in a reset function
 
-  let scenarios = loadScenarios();
+  let [scenarios, simulatorConnected]  = loadScenarios();
   const events = getAppEvents();
   const viewer = getViewer();
 
@@ -90,9 +86,14 @@ export default function initSimulationManager(container) {
   let handler = null;
   let listening = false;
 
+  if (!simulatorConnected){
+    // This should be done in reset function also
+    toggleBtn.hidden = true;
+    scenarioStatusEl.textContent = "No simulator connected";
+  }
+
   function updateScenarioSelector() {
     if (Array.isArray(scenarios) && scenarios.length > 0) {
-      simulatorConnected = true;
       scenarioStatusEl.textContent = "No scenario selected";
       scenarioSelectorHeader.classList.remove("hidden");
       startBtn.hidden = true;
@@ -116,6 +117,13 @@ export default function initSimulationManager(container) {
       });
       scenarioSelectorEl.appendChild(btn);
     });
+  }
+
+  function resetScenarioSelector(){
+    scenarioSelectorEl.innerHTML = "";
+    scenarioSelectorEl.textContent = "";
+    scenarioSelectorHeader.classList.add("hidden");
+    startBtn.hidden = true;
   }
 
   function selectScenario(scenario) {
@@ -272,8 +280,22 @@ export default function initSimulationManager(container) {
   }
 
   function handleSimulatorInit(event) {
+    simulatorConnected = true;
+    toggleBtn.hidden = false;
+    scenarioStatusEl.textContent = "No scenario selected";
+    selectedScenario = "";
     scenarios = Array.isArray(event.detail?.scenarios) ? event.detail.scenarios : [];
     updateScenarioSelector();
+  }
+
+  function handleSimulatorReset(event) {
+    scenarios = [];
+    selectedScenario = "";
+    simulatorConnected = false;
+    toggleBtn.hidden = true;
+    scenarioStatusEl.textContent = "No simulator connected";
+    resetScenarioSelector();
+    setStatus("Idle");
   }
 
   function startListening() {
@@ -322,6 +344,7 @@ export default function initSimulationManager(container) {
 
   createScenarioSelector(scenarios);
   events.addEventListener("simulator-init", handleSimulatorInit);
+  events.addEventListener("reset-simulator", handleSimulatorReset);
   toggleBtn.addEventListener("click", startListening);
   cancelBtn.addEventListener("click", cancelListening);
   startBtn.addEventListener("click", startSimulation);

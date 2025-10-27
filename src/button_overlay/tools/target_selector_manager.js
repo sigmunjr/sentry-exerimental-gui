@@ -79,9 +79,17 @@ export default function initTargetSelectorManager(container) {
   const events = getAppEvents();
   const viewer = getViewer();
   let savedParametersStruct = loadTargetSelectorParams();
+  // If not connected, loadTargetSelectorParams is null, then set status message to "Check websocket status"
+  // Hide start area picker
+
   if (savedParametersStruct) {
     reconfigureBtn.hidden = false;
   }
+  else {
+    addAreaBtn.hidden = true;
+    setStatus("Check connection status");
+  }
+
   let parameterSelection = null;
 
   if (!addAreaBtn || !cancelAreaBtn || !removeAreaBtn || !resetAreaBtn ||
@@ -293,9 +301,8 @@ export default function initTargetSelectorManager(container) {
     return parametersWithBounds;
   }
 
-  // TODO: reset - undefined
   function handleSelectorParams(event) {
-    // Actually need params to be on the correct format, for now do some printing
+    reconfigureBtn.hidden = false;
     setStatus("Received parameters");
     savedParametersStruct = event.parameters;
     if (reconfiguring) {
@@ -303,10 +310,24 @@ export default function initTargetSelectorManager(container) {
     }
   }
 
-  function handleProtectArea() {
+  function handleProtectArea(event) {
     // Add functionality for drawing the protect area
     setStatus("Received area");
     removeAreaBtn.hidden = false;
+  }
+
+  function resetTargetSelector(event) {
+    addAreaBtn.hidden = true;
+    cancelAreaBtn.hidden = true;
+    removeAreaBtn.hidden = true;
+    reconfigureBtn.hidden = true;
+    parametersEl.innerHTML = "";
+    parameterSelection = {};
+    reconfiguring = false;
+    saveSelectionBtn.hidden = true;
+    optionalProtectArea = null;
+    resetParameterSelectionBtn.hidden = true;
+    setStatus("Check connection status");
   }
 
   function startAreaListening() {
@@ -353,6 +374,7 @@ export default function initTargetSelectorManager(container) {
   // Handle incoming messages
   events.addEventListener("target-selector-params", handleSelectorParams);
   events.addEventListener("target-selector-area", handleProtectArea);
+  events.addEventListener("reset-target-selector", resetTargetSelector);
 
   // Handle button presses
   addAreaBtn.addEventListener("click", startAreaListening);
