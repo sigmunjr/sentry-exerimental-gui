@@ -62,14 +62,33 @@ toolbar
   .activate(systemMonitorToolId)
   .catch((error) => console.error("Failed to open System Monitor", error));
 
+// send selected trackID
 const inputMapping = new InputMapping(defaultActionMap);
 inputMapping.registerAction("log-track-selection", ({ payload }) => {
-  if (payload) {
+    if (!payload) return;
+
     // eslint-disable-next-line no-console
     console.info("Selected entity", payload?.id ?? payload?.name ?? payload);
-  }
+
+    const id = payload.id ?? payload.name ?? "unknown";
+    const connection = globalThis.getActiveWebsocketConnection?.();
+    if (!connection) {
+        console.warn("No active websocket connection available");
+        return;
+    }
+
+      const message = {
+        type: "TrackSelection",
+        id: id,
+        timestamp: new Date().toISOString(),
+      };
+
+      connection.send(JSON.stringify(message));
+      console.info("Sent selected track to server:", message);
+
 });
 
+//this is triggered when an entity is clicked
 inputMapping.overrideMapping("cesium-entity-selected", "log-track-selection");
 inputMapping.registerEvent(
   fromCesiumEvent(viewer.selectedEntityChanged),
