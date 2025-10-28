@@ -13,7 +13,7 @@ import targetListIcon from "./assets/toolbar_icons/tracks.svg?raw";
 import systemMonitorIcon from "./assets/toolbar_icons/system_monitor.svg?raw";
 import connectionsIcon from "./assets/toolbar_icons/connections.svg?raw";
 import simulationIcon from "./assets/toolbar_icons/test_simulation.svg?raw";
-import targetSelectorIcon from "./assets/toolbar_icons/desktop-svgrepo-com.svg?raw"
+import targetSelectorIcon from "./assets/toolbar_icons/desktop-svgrepo-com.svg?raw";
 import SimulatorRendering from "./cesium_layer/SimulatorRendering.js";
 import TargetSelectorRendering from "./cesium_layer/TargetSelectorRendering.js";
 
