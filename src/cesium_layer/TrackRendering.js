@@ -1,12 +1,12 @@
 import {
-  Cartesian2,
-  Cartesian3,
-  CallbackProperty,
-  Color,
-  Matrix4,
-  Quaternion,
-  JulianDate,
-  VerticalOrigin,
+    Cartesian2,
+    Cartesian3,
+    CallbackProperty,
+    Color,
+    Matrix4,
+    Quaternion,
+    JulianDate,
+    VerticalOrigin,
 } from "cesium";
 import {
   getPlatformIconDescriptor,
