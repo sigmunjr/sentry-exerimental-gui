@@ -7,7 +7,8 @@ import {
     Quaternion,
     JulianDate,
     VerticalOrigin,
-  PointPrimitiveCollection, // <-- for history dots
+  PointPrimitiveCollection,
+  HeightReference,
 } from "cesium";
 import {
   getPlatformIconDescriptor,
@@ -26,12 +27,6 @@ function setMapBorder(color) {
   }
 }
 
-
-const UNIT_SCALE = new Cartesian3(1, 1, 1);
-/**
- * Manages Cesium entities representing the platform and tracked objects.
- * Converts incoming websocket payloads into world-space billboards and polylines.
- */
 export default class TrackRendering {
   constructor(viewer, options = {}) {
     if (!viewer || !viewer.entities) {
@@ -39,33 +34,45 @@ export default class TrackRendering {
     }
     this.viewer = viewer;
     this.entities = viewer.entities;
-    this.tracks = new Map();
-    this.trackMetadata = new Map();
-    this.trackGroundPositions = new Map();
+
+    // Entities and metadata
+    this.tracks = new Map();                 // trackId -> entity
+    this.trackMetadata = new Map();          // trackId -> {entityId, label, iconKey, classification, lastUpdateMs, firstSeenMs}
+    this.trackGroundPositions = new Map();   // trackId -> ground Cartesian3
     this.platformEntity = null;
     this._polylinePositionScratch = new Cartesian3();
     this.previousTrackIds = new Set();
     this.lastNewTrackTime = 0;
 
     this.options = {
+      // visuals
       pointSize: 12,
       trackColor: Color.PINK,
       trackOutlineColor: Color.BLACK,
       labelFont: "14px sans-serif",
       labelOffset: new Cartesian2(0, -20),
       platformColor: Color.YELLOW,
+
+      // lifetimes / TTL
       trackTtlMs: options.trackTtlMs ?? 8000, // remove if no update within 8s
 
-      // --- history (dots) options ---
+      // history (dots)
       historyEnabled: options.historyEnabled ?? true,
       historyMaxPointsPerTrack: options.historyMaxPointsPerTrack ?? 60,
       historyPointPixelSize: options.historyPointPixelSize ?? 6,
       historyMinDistanceMeters: options.historyMinDistanceMeters ?? 5,
       historyFadeMs: options.historyFadeMs ?? 15000,
 
-      // --- icon sizing ---
+      // billboard sizing
       trackBillboardSize: options.trackBillboardSize ?? 40, // px
       clutterScale: options.clutterScale ?? 0.6,            // clutter smaller
+
+      // platform range rings
+      rangeRingsEnabled: options.rangeRingsEnabled ?? true,
+      rangeRingSpacingMeters: options.rangeRingSpacingMeters ?? 200,
+      rangeRingCount: options.rangeRingCount ?? 10,
+      rangeRingOutlineWidth: options.rangeRingOutlineWidth ?? 2,
+      rangeRingColor: options.rangeRingColor ?? Color.GRAY.withAlpha(0.8),
 
       ...options,
     };
@@ -78,6 +85,35 @@ export default class TrackRendering {
     this._historyCollection = this.viewer.scene.primitives.add(
       new PointPrimitiveCollection()
     );
+
+    // selection highlight
+    this._selectedTrackId = null;
+    if (this.viewer?.selectedEntityChanged?.addEventListener) {
+      this.viewer.selectedEntityChanged.addEventListener((entity) => {
+        const nextId =
+          entity?.id && String(entity.id).startsWith("track-")
+            ? String(entity.id).slice(6)
+            : null;
+        this._applySelectionHighlight(nextId);
+      });
+    }
+
+    // platform-centric rings
+    this._platformGround = null;      // Cartesian3 on (ellipsoid/terrain) under platform
+    this._platformRangeRings = [];    // array of ring entities centered on platform
+
+    // Keep rings synced with platform even if no tracker_pos arrives this tick
+    if (this.viewer?.clock?.onTick?.addEventListener) {
+      this.viewer.clock.onTick.addEventListener(() => {
+        if (this.platformEntity?.position) {
+          const time = this.viewer.clock.currentTime;
+          const p = typeof this.platformEntity.position.getValue === "function"
+            ? this.platformEntity.position.getValue(time)
+            : this.platformEntity.position;
+          this._updatePlatformGroundFromPosition(p);
+        }
+      });
+    }
   }
 
   /**
@@ -223,16 +259,21 @@ export default class TrackRendering {
       );
       if (!entity) return;
 
+      // preserve firstSeenMs across updates
+        const prevMeta = this.trackMetadata.get(id);
+        const firstSeenMs = prevMeta?.firstSeenMs ?? Date.now();
+
         seenIds.add(id);
         this.trackMetadata.set(id, {
             entityId: entity.id,
             label,
             iconKey: iconDescriptor.key,
-        classification: object.label ?? 0, // number or string
-        lastUpdateMs: Date.now(),
+            classification: object.label ?? 0, // number or string
+            lastUpdateMs: Date.now(),
+        firstSeenMs, // preserved
         });
 
-      // Add a small history dot at this position (grey)
+      // Add a small history dot at this position (selected track red, others grey)
       this._recordHistory(id, worldPosition, sampleTime, entity.show);
 
       // Apply visibility based on class filter
@@ -306,8 +347,9 @@ export default class TrackRendering {
 
   /**
    * Creates the platform billboard if missing, otherwise nudges it to the new location.
+   * Also updates platform-ground and platform-centric range rings.
    */
-  _upsertPlatformEntity(position, trackerId) {
+  _upsertPlatformEntity(position /*, trackerId */) {
     if (!this.platformEntity) {
       const platformIcon = getPlatformIconDescriptor();
       this.platformEntity = this.entities.add({
@@ -337,6 +379,14 @@ export default class TrackRendering {
         this.platformEntity.billboard.image = getPlatformIconDescriptor().url;
       }
     }
+
+    // Update ground position and ensure rings now
+    const time = this.viewer?.clock?.currentTime;
+    const p = typeof this.platformEntity.position.getValue === "function"
+      ? this.platformEntity.position.getValue(time)
+      : this.platformEntity.position;
+    this._updatePlatformGroundFromPosition(p);
+    this._ensurePlatformRangeRings();
   }
 
   /**
@@ -381,10 +431,8 @@ export default class TrackRendering {
       this.tracks.set(trackId, entity);
     } else {
       if (entity.position && typeof entity.position.addSample === "function") {
-        // If the position is a SampledPositionProperty, update it
         entity.position.addSample(sampleTime, sampledPosition);
       } else {
-        // Otherwise just set the Cartesian3 directly
         entity.position = sampledPosition;
       }
       if (entity.label) {
@@ -414,24 +462,35 @@ export default class TrackRendering {
         false,
       );
     }
+    const isSelected = !!entity._isSelected;
+    const baseColor = isSelected ? Color.RED.withAlpha(0.8) : Color.GRAY.withAlpha(0.8);
+
     if (!entity.polyline) {
       entity.polyline = {
         positions: entity._trackPolylineCallback,
-        width: 4,
-        material: Color.GRAY.withAlpha(0.6), // grey ground line
+        width: 3,
+        clampToGround: false,                 // draw in 3D space
+        material: baseColor,                  // visible normally
+        depthFailMaterial: baseColor,         // visible even when occluded by globe/terrain
+        // arcType: ArcType.NONE,             // straight segment; optional
       };
       return;
     }
     entity.polyline.positions = entity._trackPolylineCallback;
-    entity.polyline.width = entity.polyline.width ?? 2;
-    entity.polyline.material = Color.GRAY.withAlpha(0.6);
+    entity.polyline.width = 3;
+    if (!isSelected) {
+      entity.polyline.material = Color.GRAY.withAlpha(0.8);
+      entity.polyline.depthFailMaterial = Color.GRAY.withAlpha(0.8);
+    } else {
+      entity.polyline.material = Color.RED.withAlpha(0.8);
+      entity.polyline.depthFailMaterial = Color.RED.withAlpha(0.8);
+    }
   }
 
   _getTrackPolylinePositions(trackId, entity, time, result) {
     const groundPosition = this.trackGroundPositions.get(trackId);
-    if (!groundPosition) {
-      return result;
-    }
+    if (!groundPosition) return result;
+
     const sampleTime =
       time ?? this.viewer?.clock?.currentTime ?? JulianDate.now();
     const entityPosition = this._getEntityPosition(
@@ -439,27 +498,18 @@ export default class TrackRendering {
       sampleTime,
       this._polylinePositionScratch,
     );
-    if (!entityPosition) {
-      return result;
-    }
-    if (!result) {
-      result = [];
-    }
-    if (!result[0]) {
-      result[0] = new Cartesian3();
-    }
-    if (!result[1]) {
-      result[1] = new Cartesian3();
-    }
+    if (!entityPosition) return result;
+
+    if (!result) result = [];
+    if (!result[0]) result[0] = new Cartesian3();
+    if (!result[1]) result[1] = new Cartesian3();
     Cartesian3.clone(entityPosition, result[0]);
     Cartesian3.clone(groundPosition, result[1]);
     return result;
   }
 
   _getEntityPosition(entity, time, scratch) {
-    if (!entity?.position) {
-      return null;
-    }
+    if (!entity?.position) return null;
     if (typeof entity.position.getValue === "function") {
       return entity.position.getValue(time, scratch);
     }
@@ -519,16 +569,13 @@ export default class TrackRendering {
 
   _updateTrackGroundPosition(trackId, groundPosition, entity) {
     if (groundPosition) {
-      this.trackGroundPositions.set(trackId, Cartesian3.clone(groundPosition));
-      if (entity?.polyline) {
-        entity.polyline.show = true;
-      }
+      const gp = Cartesian3.clone(groundPosition);
+      this.trackGroundPositions.set(trackId, gp);
+      if (entity?.polyline) entity.polyline.show = true;
       return;
     }
     this.trackGroundPositions.delete(trackId);
-    if (entity?.polyline) {
-      entity.polyline.show = false;
-    }
+    if (entity?.polyline) entity.polyline.show = false;
   }
 
   _removeTrack(trackId) {
@@ -538,9 +585,12 @@ export default class TrackRendering {
       this.tracks.delete(trackId);
       this.trackMetadata.delete(trackId);
       this.trackGroundPositions.delete(trackId);
-      this._removeTrackHistory(trackId); // remove dots
+      this._removeTrackHistory(trackId);
       if (this.viewer?.trackedEntity === entity) {
         this.viewer.trackedEntity = null;
+      }
+      if (this._selectedTrackId === trackId) {
+        this._selectedTrackId = null;
       }
     }
   }
@@ -578,6 +628,12 @@ export default class TrackRendering {
         new PointPrimitiveCollection()
       );
     }
+
+    // Clear platform rings
+    this._removePlatformRangeRings();
+    this._platformGround = null;
+
+    this._selectedTrackId = null;
   }
 
   /**
@@ -631,7 +687,7 @@ export default class TrackRendering {
 
   // ---------- History (dots) helpers ----------
 
-  _recordHistory(trackId, worldPosition, sampleTime, isVisible = true) {
+  _recordHistory(trackId, worldPosition /*, sampleTime*/, isVisible = true) {
     if (!this.options.historyEnabled) return;
     if (!worldPosition) return;
 
@@ -653,15 +709,20 @@ export default class TrackRendering {
     }
     entry.lastPos = Cartesian3.clone(pos);
 
-    // Create the dot (grey)
+    // base color depends on whether this track is selected
+    const isSelected = (trackId === this._selectedTrackId);
+    const baseColor = isSelected ? Color.RED : Color.GRAY;
+
+    // Create the dot
     const p = this._historyCollection.add({
       position: pos,
       pixelSize: this.options.historyPointPixelSize,
-        color: Color.GRAY.withAlpha(0.9),
+      color: baseColor.withAlpha(0.9), // start mostly opaque
       show: !!isVisible,
       disableDepthTestDistance: Number.POSITIVE_INFINITY,
     });
     p._createdMs = Date.now();
+    p._baseColor = baseColor; // remember hue for fading
 
     entry.points.push(p);
 
@@ -683,9 +744,15 @@ export default class TrackRendering {
         const age = Math.max(0, nowMs - (pt._createdMs ?? nowMs));
         const t = Math.min(1, age / fadeMs); // 0..1
         const alpha = 0.9 * (1 - t);         // fade 0.9 -> 0
-        const c = pt.color ?? Color.GRAY;
-        if (c.alpha !== alpha) {
-          pt.color = new Color(c.red, c.green, c.blue, alpha);
+        const base = pt._baseColor ?? Color.GRAY;
+        const cur = pt.color ?? base;
+        if (
+          cur.alpha !== alpha ||
+          cur.red !== base.red ||
+          cur.green !== base.green ||
+          cur.blue !== base.blue
+        ) {
+          pt.color = new Color(base.red, base.green, base.blue, alpha);
         }
       }
     });
@@ -704,5 +771,137 @@ export default class TrackRendering {
       try { this._historyCollection.remove(pt); } catch (_) {}
     }
     this._historyByTrack.delete(trackId);
+  }
+
+  // ---------- Platform range rings (follow platform; clamp to ground) ----------
+
+  _updatePlatformGroundFromPosition(platformPosition) {
+    const scene = this.viewer?.scene;
+    const globe = scene?.globe;
+    const ellipsoid = globe?.ellipsoid;
+    if (!ellipsoid || !platformPosition) {
+      this._platformGround = null;
+      return;
+    }
+    const carto = ellipsoid.cartesianToCartographic(platformPosition);
+    if (!carto) {
+      this._platformGround = null;
+      return;
+    }
+    // place on ellipsoid; clamping is handled by HeightReference
+    this._platformGround = Cartesian3.fromRadians(carto.longitude, carto.latitude, 0);
+  }
+
+  _ensurePlatformRangeRings() {
+    if (!this.options.rangeRingsEnabled) return;
+
+    const want = Math.max(0, this.options.rangeRingCount | 0);
+    const spacing = this.options.rangeRingSpacingMeters;
+    const outlineWidth = this.options.rangeRingOutlineWidth;
+    const color = this.options.rangeRingColor;
+
+    for (let i = 0; i < want; i++) {
+      const radius = (i + 1) * spacing;
+      if (!this._platformRangeRings[i]) {
+        // Use a dynamic position that follows the platform each tick
+        const posCallback = new CallbackProperty(() => {
+          const pe = this.platformEntity;
+          if (pe?.position) {
+            const time = this.viewer?.clock?.currentTime;
+            const p = typeof pe.position.getValue === "function"
+              ? pe.position.getValue(time)
+              : pe.position;
+            this._updatePlatformGroundFromPosition(p);
+          }
+          // Nudge 1 meter above ellipsoid so outline is always visible even with Terrain.NONE
+          if (this._platformGround) {
+            const g = this._platformGround;
+            return new Cartesian3(g.x, g.y, g.z); // position used with ellipse.height below
+          }
+          return this.platformEntity?.position ?? undefined;
+        }, false);
+
+        const ring = this.entities.add({
+          position: posCallback,
+          ellipse: {
+            semiMajorAxis: radius,
+            semiMinorAxis: radius,
+            height: 1,                    // <- draw above ellipsoid; avoids clamp quirks
+            material: Color.TRANSPARENT,
+            outline: true,
+            outlineColor: color,
+            outlineWidth,
+          },
+        });
+        this._platformRangeRings[i] = ring;
+      } else {
+        const ring = this._platformRangeRings[i];
+        ring.ellipse.semiMajorAxis = radius;
+        ring.ellipse.semiMinorAxis = radius;
+        ring.ellipse.outlineColor = color;
+        ring.ellipse.outlineWidth = outlineWidth;
+        ring.ellipse.height = 1;
+        ring.show = true;
+      }
+    }
+
+    // remove extras if count decreased
+    for (let j = want; j < this._platformRangeRings.length; j++) {
+      try { this.entities.remove(this._platformRangeRings[j]); } catch (_) {}
+  }
+    this._platformRangeRings.length = want;
+  }
+
+  _removePlatformRangeRings() {
+    for (const r of this._platformRangeRings) {
+      try { this.entities.remove(r); } catch (_) {}
+    }
+    this._platformRangeRings.length = 0;
+  }
+
+  // ---------- Selection highlight helpers ----------
+
+  _applySelectionHighlight(nextTrackId) {
+    const prev = this._selectedTrackId;
+    if (prev === nextTrackId) return;
+
+    // de-highlight previous
+    if (prev) {
+      this._setHistoryBaseColor(prev, Color.GRAY);
+      this._setPolylineColor(prev, Color.GRAY.withAlpha(0.8));
+      const prevEnt = this.tracks.get(prev);
+      if (prevEnt) prevEnt._isSelected = false;
+    }
+
+    // highlight new
+    this._selectedTrackId = nextTrackId || null;
+    if (this._selectedTrackId) {
+      this._setHistoryBaseColor(this._selectedTrackId, Color.RED);
+      this._setPolylineColor(this._selectedTrackId, Color.RED.withAlpha(0.8));
+      const ent = this.tracks.get(this._selectedTrackId);
+      if (ent) ent._isSelected = true;
+    }
+  }
+
+  _setHistoryBaseColor(trackId, baseColor) {
+    const entry = this._historyByTrack.get(trackId);
+    if (!entry) return;
+    const now = Date.now();
+    for (const pt of entry.points) {
+      pt._baseColor = baseColor;
+      // immediately update its displayed color to the same age-based alpha
+      const age = Math.max(0, now - (pt._createdMs ?? now));
+      const t = this.options.historyFadeMs > 0 ? Math.min(1, age / this.options.historyFadeMs) : 0;
+      const alpha = 0.9 * (1 - t);
+      pt.color = new Color(baseColor.red, baseColor.green, baseColor.blue, alpha);
+    }
+  }
+
+  _setPolylineColor(trackId, color) {
+    const ent = this.tracks.get(trackId);
+    if (ent?.polyline) {
+      ent.polyline.material = color;
+      ent.polyline.depthFailMaterial = color; // <- critical for visibility
+    }
   }
 }
