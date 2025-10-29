@@ -52,8 +52,38 @@ export default class TrackRendering {
       labelFont: "14px sans-serif",
       labelOffset: new Cartesian2(0, -20),
       platformColor: Color.YELLOW,
+      trackTtlMs: options.trackTtlMs ?? 8000, // remove if no update within 8s
       ...options,
     };
+
+    // filtering state: null = show all; otherwise Set of allowed classes (number or string)
+    this._allowedClasses = null;
+  }
+
+  /**
+   * Public API: set allowed classes for filtering (e.g., new Set([1, "uav"]))
+   */
+  setClassFilter(allowed) {
+    if (!allowed || (allowed.size ?? 0) === 0) {
+      this._allowedClasses = null;
+    } else {
+      this._allowedClasses = new Set(allowed);
+    }
+    // re-apply to existing entities
+    this.tracks.forEach((entity, trackId) => {
+      const meta = this.trackMetadata.get(trackId);
+      this._applyTrackVisibility(entity, meta?.classification);
+    });
+  }
+
+  /**
+   * Public API: clear filtering (show all)
+   */
+  clearClassFilter() {
+    this._allowedClasses = null;
+    this.tracks.forEach((entity) => {
+      entity.show = true;
+    });
   }
 
   /**
@@ -95,6 +125,17 @@ export default class TrackRendering {
       // Skip if no id or invalid position
       if (!id || !positionArray) return;
 
+      // Handle explicit "dead" flags immediately
+      const isDead =
+        object.is_dead === true ||
+        object.dead === true ||
+        (typeof object.status === "string" &&
+          object.status.toUpperCase() === "DEAD");
+      if (isDead) {
+        this._removeTrack(id);
+        return;
+      }
+
       currentTrackIds.add(id);
 
         if (!this.previousTrackIds.has(id)) {
@@ -128,11 +169,14 @@ export default class TrackRendering {
 
       // --- Map numeric labels to icon names ---
       const labelToIconLabel = {
-        7: "uav",
-        3: "vehicle",
-        6: "person",
-        4: "clutter",
         0: "clutter",
+        1: "person",
+        2: "vehicle",
+        3: "uav",
+        4: "airplane",
+        5: "bird",
+        6: "helicopter",
+        7: "boat",
       };
 
       // If `object.label` is numeric, convert to string name
@@ -157,15 +201,20 @@ export default class TrackRendering {
       );
       if (!entity) return;
 
-      seenIds.add(id);
-      this.trackMetadata.set(id, {
-        entityId: entity.id,
-        label,
-        iconKey: iconDescriptor.key,
-      });
+        seenIds.add(id);
+        this.trackMetadata.set(id, {
+            entityId: entity.id,
+            label,
+            iconKey: iconDescriptor.key,
+        classification: object.label ?? 0, // Store the classification (number or string)
+        lastUpdateMs: Date.now(),
+        });
+
+      // Apply visibility based on class filter
+      this._applyTrackVisibility(entity, object.label ?? 0);
     });
 
-    // --- prune missing tracks ---
+    // --- prune missing tracks (ids not seen in this message) ---
     const toRemove = [];
     this.tracks.forEach((entity, trackId) => {
       if (!seenIds.has(trackId)) {
@@ -173,6 +222,19 @@ export default class TrackRendering {
       }
     });
     toRemove.forEach((trackId) => this._removeTrack(trackId));
+
+    // --- TTL sweep for stale tracks (haven't updated within trackTtlMs) ---
+    const nowMs = Date.now();
+    if (Number.isFinite(this.options.trackTtlMs) && this.options.trackTtlMs > 0) {
+      const stale = [];
+      this.trackMetadata.forEach((meta, trackId) => {
+        if (!meta?.lastUpdateMs) return;
+        if (nowMs - meta.lastUpdateMs > this.options.trackTtlMs) {
+          stale.push(trackId);
+        }
+      });
+      stale.forEach((trackId) => this._removeTrack(trackId));
+    }
 
     // Border color logic after pruning
     if (this.tracks.size === 0) {
@@ -196,7 +258,6 @@ export default class TrackRendering {
    * Lifts a raw position array into world coordinates, applying the current platform transform when needed.
    */
   _toWorldPosition(position, frame) {
-    // If it's already a Cartesian3, use it directly
     const posCartesian =
       position instanceof Cartesian3
         ? position
@@ -253,13 +314,7 @@ export default class TrackRendering {
   /**
    * Ensures a billboard exists for the given track id and appends the latest sample to its position history.
    */
-  _upsertTrackEntity(
-    trackId,
-    worldPosition,
-    label,
-    sampleTime,
-    iconDescriptor,
-  ) {
+  _upsertTrackEntity(trackId, worldPosition, label, sampleTime, iconDescriptor) {
     const entityId = `track-${trackId}`;
     let entity = this.tracks.get(trackId);
     const icon = iconDescriptor ?? getTargetIconDescriptor(label);
@@ -295,8 +350,10 @@ export default class TrackRendering {
       this.tracks.set(trackId, entity);
     } else {
       if (entity.position && typeof entity.position.addSample === "function") {
+        // If the position is a SampledPositionProperty, update it
         entity.position.addSample(sampleTime, sampledPosition);
       } else {
+        // Otherwise just set the Cartesian3 directly
         entity.position = sampledPosition;
       }
       if (entity.label) {
@@ -488,5 +545,20 @@ export default class TrackRendering {
       return JulianDate.clone(this.viewer.clock.currentTime);
     }
     return JulianDate.now();
+  }
+
+  /**
+   * Internal: toggle entity visibility based on current class filter.
+   */
+  _applyTrackVisibility(entity, classification) {
+    if (!entity) return;
+    if (!this._allowedClasses || this._allowedClasses.size === 0) {
+      if (entity.show !== true) entity.show = true;
+      return;
+    }
+    const show =
+      this._allowedClasses.has(classification) ||
+      this._allowedClasses.has(String(classification));
+    if (entity.show !== show) entity.show = show;
   }
 }

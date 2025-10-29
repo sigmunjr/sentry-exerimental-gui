@@ -2,6 +2,9 @@ import {IonImageryProvider, Terrain, Viewer} from "cesium";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import "./style.css";
 
+// Add this import near the top with other imports
+import filterIcon from "./assets/toolbar_icons/filter.svg?raw"; // Or use an appropriate icon
+
 import Toolbar from "./button_overlay/button_overlay_main.js";
 import TrackRendering from "./cesium_layer/TrackRendering.js";
 import CameraFrustumRendering from "./cesium_layer/CameraFrustumRendering.js";
@@ -47,6 +50,14 @@ toolbar.register(
     "../button_overlay/tools/debug_frames.js"
 );
 
+// Change this line to use the correct filename
+toolbar.register(
+  "Track Filters",
+  filterIcon,
+  "../button_overlay/tools/track_class_filter_panel.html",
+  "../button_overlay/tools/track_filter_manager.js"  // Changed from track_filter.js
+);
+
 toolbar
     .activate(systemMonitorToolId)
     .catch((error) => console.error("Failed to open System Monitor", error));
@@ -64,8 +75,11 @@ inputMapping.registerEvent(fromCesiumEvent(viewer.selectedEntityChanged), "cesiu
 
 const appEvents = new EventTarget();
 globalThis.appEvents = appEvents;
-const trackRenderer = new TrackRendering(viewer);
-globalThis.trackRenderer = trackRenderer;
+
+// After creating trackRendering, make it globally available
+const trackRendering = new TrackRendering(viewer);
+globalThis.trackRenderer = trackRendering;  // Expose as trackRenderer globally
+
 const cameraRenderer = new CameraFrustumRendering(viewer);
 globalThis.cameraRenderer = cameraRenderer;
 const simulatorRenderer = new SimulatorRendering();
@@ -105,7 +119,7 @@ function dispatchSimulatorReset() {
 function dispatchTargetSelectorReset() {
   globalThis.persistentAppParams.protectArea = null;
   globalThis.persistentAppParams.initialProtectArea = null;
-  globalThis.persistentAppParams.targetSelectorParams = null;
+  globalThis.targetSelectorParams = null;
   globalThis.persistentAppParams.initialTargetSelectorParams = null;
   appEvents.dispatchEvent(new CustomEvent("update-protect-area", {detail: null}));
   appEvents.dispatchEvent(new CustomEvent("reset-target-selector", {}));
@@ -215,4 +229,4 @@ function setupWebsocketConnection(url = wsUrl) {
 }
 setupWebsocketConnection(wsUrl);
 
-export {viewer, trackRenderer, appEvents, setupWebsocketConnection, mapController};
+export {viewer, trackRendering as trackRenderer, appEvents, setupWebsocketConnection, mapController};

@@ -39,6 +39,7 @@ export default function initTargetList(container) {
 
   const state = {
     tracks: [],
+    visibleClasses: new Set([0, 1, 2, 3, 4, 6, 7]), // All classes visible by default
   };
 
   function tracksEqual(nextTracks) {
@@ -65,7 +66,20 @@ export default function initTargetList(container) {
 
   function render() {
     const scrollContainer = listEl.parentElement;
-    if (!state.tracks.length) {
+    
+    // Filter tracks based on visible classes
+    const visibleTracks = state.tracks.filter(track => {
+      // Extract classification from track metadata
+      const renderer = globalThis.trackRenderer;
+      if (renderer && renderer.trackMetadata) {
+        const metadata = renderer.trackMetadata.get(track.trackId);
+        const classification = metadata?.classification ?? 0;
+        return state.visibleClasses.has(classification);
+      }
+      return true; // Show by default if we can't determine classification
+    });
+    
+    if (!visibleTracks.length) {
       listEl.innerHTML = "";
       emptyEl.style.display = "block";
       if (scrollContainer) {
@@ -81,7 +95,7 @@ export default function initTargetList(container) {
     listEl.innerHTML = "";
     const fragment = document.createDocumentFragment();
 
-    state.tracks.forEach((track) => {
+    visibleTracks.forEach((track) => {
       const listItem = document.createElement("li");
       listItem.className = "target-list-row";
 
@@ -180,10 +194,19 @@ export default function initTargetList(container) {
     }
   }
 
+  function handleFilterChange(event) {
+    if (event.detail?.visibleClasses) {
+      state.visibleClasses = new Set(event.detail.visibleClasses);
+      render();
+    }
+  }
+
   render();
 
   listEl.addEventListener("click", handleClick);
   events.addEventListener("tracker-state", handleTrackerState);
+  events.addEventListener("track-filter-changed", handleFilterChange);
+  
   const selectionListener = viewer?.selectedEntityChanged;
   if (selectionListener?.addEventListener) {
     selectionListener.addEventListener(handleSelectionChanged);
@@ -193,6 +216,7 @@ export default function initTargetList(container) {
     listEl.removeEventListener("click", handleClick);
     if (events?.removeEventListener) {
       events.removeEventListener("tracker-state", handleTrackerState);
+      events.removeEventListener("track-filter-changed", handleFilterChange);
     }
     if (selectionListener?.removeEventListener) {
       selectionListener.removeEventListener(handleSelectionChanged);

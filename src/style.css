@@ -685,3 +685,72 @@ body,
 .cesium-viewer-bottom {
   display: none;
 }
+
+/* Track Filter Styles */
+.track-filter-panel {
+  min-width: 250px;
+}
+
+.track-filter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.track-filter-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  padding: 6px 8px;
+  border-radius: 4px;
+  transition: background-color 0.2s;
+  user-select: none;
+}
+
+.track-filter-item:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+.track-filter-item input[type="checkbox"] {
+  cursor: pointer;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+.track-filter-item span {
+  flex: 1;
+  font-size: 14px;
+}
+
+.track-filter-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.track-filter-actions button {
+  flex: 1;
+  padding: 8px 12px;
+  background-color: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 4px;
+  color: white;
+  cursor: pointer;
+  font-size: 13px;
+  transition: background-color 0.2s;
+}
+
+.track-filter-actions button:hover {
+  background-color: rgba(255, 255, 255, 0.2);
+}
+
+.track-filter-actions button:active {
+  background-color: rgba(255, 255, 255, 0.3);
+}
