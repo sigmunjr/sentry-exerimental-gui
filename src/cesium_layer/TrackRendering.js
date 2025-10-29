@@ -128,11 +128,14 @@ export default class TrackRendering {
 
       // --- Map numeric labels to icon names ---
       const labelToIconLabel = {
-        7: "uav",
-        3: "vehicle",
-        6: "person",
-        4: "clutter",
         0: "clutter",
+        1: "person",
+        2: "vehicle",
+        3: "uav",
+        4: "airplane",
+        5: "bird",
+        6: "helicopter",
+        7: "boat"
       };
 
       // If `object.label` is numeric, convert to string name
