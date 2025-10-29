@@ -7,6 +7,7 @@ import {
     Quaternion,
     JulianDate,
     VerticalOrigin,
+  PointPrimitiveCollection, // <-- for history dots
 } from "cesium";
 import {
   getPlatformIconDescriptor,
@@ -43,8 +44,9 @@ export default class TrackRendering {
     this.trackGroundPositions = new Map();
     this.platformEntity = null;
     this._polylinePositionScratch = new Cartesian3();
-    this.previousTrackIds = new Set(); // added for frame status
-    this.lastNewTrackTime = 0; // added for frame status
+    this.previousTrackIds = new Set();
+    this.lastNewTrackTime = 0;
+
     this.options = {
       pointSize: 12,
       trackColor: Color.PINK,
@@ -53,11 +55,29 @@ export default class TrackRendering {
       labelOffset: new Cartesian2(0, -20),
       platformColor: Color.YELLOW,
       trackTtlMs: options.trackTtlMs ?? 8000, // remove if no update within 8s
+
+      // --- history (dots) options ---
+      historyEnabled: options.historyEnabled ?? true,
+      historyMaxPointsPerTrack: options.historyMaxPointsPerTrack ?? 60,
+      historyPointPixelSize: options.historyPointPixelSize ?? 6,
+      historyMinDistanceMeters: options.historyMinDistanceMeters ?? 5,
+      historyFadeMs: options.historyFadeMs ?? 15000,
+
+      // --- icon sizing ---
+      trackBillboardSize: options.trackBillboardSize ?? 40, // px
+      clutterScale: options.clutterScale ?? 0.6,            // clutter smaller
+
       ...options,
     };
 
     // filtering state: null = show all; otherwise Set of allowed classes (number or string)
     this._allowedClasses = null;
+
+    // point history storage
+    this._historyByTrack = new Map(); // trackId -> {points: PointPrimitive[], lastPos: Cartesian3}
+    this._historyCollection = this.viewer.scene.primitives.add(
+      new PointPrimitiveCollection()
+    );
   }
 
   /**
@@ -72,7 +92,7 @@ export default class TrackRendering {
     // re-apply to existing entities
     this.tracks.forEach((entity, trackId) => {
       const meta = this.trackMetadata.get(trackId);
-      this._applyTrackVisibility(entity, meta?.classification);
+      this._applyTrackVisibility(entity, meta?.classification, trackId);
     });
   }
 
@@ -81,8 +101,9 @@ export default class TrackRendering {
    */
   clearClassFilter() {
     this._allowedClasses = null;
-    this.tracks.forEach((entity) => {
+    this.tracks.forEach((entity, trackId) => {
       entity.show = true;
+      this._setHistoryVisibility(trackId, true);
     });
   }
 
@@ -198,6 +219,7 @@ export default class TrackRendering {
         label,
         sampleTime,
         iconDescriptor,
+        labelName, // pass class name so we can size billboards
       );
       if (!entity) return;
 
@@ -206,12 +228,15 @@ export default class TrackRendering {
             entityId: entity.id,
             label,
             iconKey: iconDescriptor.key,
-        classification: object.label ?? 0, // Store the classification (number or string)
+        classification: object.label ?? 0, // number or string
         lastUpdateMs: Date.now(),
         });
 
+      // Add a small history dot at this position (grey)
+      this._recordHistory(id, worldPosition, sampleTime, entity.show);
+
       // Apply visibility based on class filter
-      this._applyTrackVisibility(entity, object.label ?? 0);
+      this._applyTrackVisibility(entity, object.label ?? 0, id);
     });
 
     // --- prune missing tracks (ids not seen in this message) ---
@@ -235,6 +260,9 @@ export default class TrackRendering {
       });
       stale.forEach((trackId) => this._removeTrack(trackId));
     }
+
+    // Fade history dots a bit each tick
+    this._updateHistoryFading();
 
     // Border color logic after pruning
     if (this.tracks.size === 0) {
@@ -314,7 +342,7 @@ export default class TrackRendering {
   /**
    * Ensures a billboard exists for the given track id and appends the latest sample to its position history.
    */
-  _upsertTrackEntity(trackId, worldPosition, label, sampleTime, iconDescriptor) {
+  _upsertTrackEntity(trackId, worldPosition, label, sampleTime, iconDescriptor, className) {
     const entityId = `track-${trackId}`;
     let entity = this.tracks.get(trackId);
     const icon = iconDescriptor ?? getTargetIconDescriptor(label);
@@ -323,6 +351,9 @@ export default class TrackRendering {
     const sampledPosition = Cartesian3.clone(
       projectedPosition ?? worldPosition,
     );
+
+    const dims = this._getBillboardDimsFor(className);
+
     if (!entity) {
       entity = this.entities.add({
         id: entityId,
@@ -330,8 +361,8 @@ export default class TrackRendering {
         position: sampledPosition,
         billboard: {
           image: icon.url,
-          width: 40,
-          height: 40,
+          width: dims.width,
+          height: dims.height,
           scale: 1,
           verticalOrigin: VerticalOrigin.BOTTOM,
           disableDepthTestDistance: Number.POSITIVE_INFINITY,
@@ -344,7 +375,7 @@ export default class TrackRendering {
           outlineColor: Color.BLACK,
           showBackground: true,
           backgroundColor: Color.BLACK.withAlpha(0.6),
-          pixelOffset: new Cartesian2(0, -44),
+          pixelOffset: new Cartesian2(0, dims.pixelOffsetY),
         },
       });
       this.tracks.set(trackId, entity);
@@ -358,9 +389,14 @@ export default class TrackRendering {
       }
       if (entity.label) {
         entity.label.text = label ?? trackId;
+        entity.label.pixelOffset = new Cartesian2(0, dims.pixelOffsetY);
       }
-      if (entity.billboard && icon.url && entity.billboard.image !== icon.url) {
+      if (entity.billboard) {
+        if (icon.url && entity.billboard.image !== icon.url) {
         entity.billboard.image = icon.url;
+      }
+        entity.billboard.width = dims.width;
+        entity.billboard.height = dims.height;
       }
     }
     this._ensureTrackPolyline(trackId, entity);
@@ -369,9 +405,8 @@ export default class TrackRendering {
   }
 
   _ensureTrackPolyline(trackId, entity) {
-    if (!entity) {
-      return;
-    }
+    if (!entity) return;
+
     if (!entity._trackPolylineCallback) {
       entity._trackPolylineCallback = new CallbackProperty(
         (time, result) =>
@@ -383,13 +418,13 @@ export default class TrackRendering {
       entity.polyline = {
         positions: entity._trackPolylineCallback,
         width: 4,
-        material: this.options.trackColor.withAlpha(0.6),
+        material: Color.GRAY.withAlpha(0.6), // grey ground line
       };
       return;
     }
     entity.polyline.positions = entity._trackPolylineCallback;
     entity.polyline.width = entity.polyline.width ?? 2;
-    entity.polyline.material = this.options.trackColor.withAlpha(0.6);
+    entity.polyline.material = Color.GRAY.withAlpha(0.6);
   }
 
   _getTrackPolylinePositions(trackId, entity, time, result) {
@@ -503,6 +538,7 @@ export default class TrackRendering {
       this.tracks.delete(trackId);
       this.trackMetadata.delete(trackId);
       this.trackGroundPositions.delete(trackId);
+      this._removeTrackHistory(trackId); // remove dots
       if (this.viewer?.trackedEntity === entity) {
         this.viewer.trackedEntity = null;
       }
@@ -530,6 +566,18 @@ export default class TrackRendering {
     this.platformTransform = null;
     this.trackMetadata.clear();
     this.trackGroundPositions.clear();
+
+    // Clear history dots
+    this._historyByTrack.forEach((_, trackId) => this._removeTrackHistory(trackId));
+    this._historyByTrack.clear();
+    if (this._historyCollection) {
+      try {
+        this.viewer.scene.primitives.remove(this._historyCollection);
+      } catch (_) {}
+      this._historyCollection = this.viewer.scene.primitives.add(
+        new PointPrimitiveCollection()
+      );
+    }
   }
 
   /**
@@ -549,16 +597,112 @@ export default class TrackRendering {
 
   /**
    * Internal: toggle entity visibility based on current class filter.
+   * Also toggles history dots for that track.
    */
-  _applyTrackVisibility(entity, classification) {
+  _applyTrackVisibility(entity, classification, trackIdFromCaller) {
     if (!entity) return;
+    const trackId =
+      trackIdFromCaller ??
+      (typeof entity.id === "string" && entity.id.startsWith("track-")
+        ? entity.id.slice(6)
+        : null);
+
     if (!this._allowedClasses || this._allowedClasses.size === 0) {
       if (entity.show !== true) entity.show = true;
+      if (trackId) this._setHistoryVisibility(trackId, true);
       return;
     }
     const show =
       this._allowedClasses.has(classification) ||
       this._allowedClasses.has(String(classification));
     if (entity.show !== show) entity.show = show;
+    if (trackId) this._setHistoryVisibility(trackId, show);
+  }
+
+  // ---------- Icon sizing helper ----------
+  _getBillboardDimsFor(className) {
+    const base = this.options.trackBillboardSize;
+    const isClutter = String(className).toLowerCase() === "clutter";
+    const scale = isClutter ? this.options.clutterScale : 1.0;
+    const size = Math.max(10, Math.round(base * scale)); // don’t let it get too tiny
+    // label sits just above icon; negative Y moves label upward
+    return { width: size, height: size, pixelOffsetY: -(size + 4) };
+  }
+
+  // ---------- History (dots) helpers ----------
+
+  _recordHistory(trackId, worldPosition, sampleTime, isVisible = true) {
+    if (!this.options.historyEnabled) return;
+    if (!worldPosition) return;
+
+    const { position: adjustedPos } = this._projectTrackPosition(worldPosition);
+    const pos = adjustedPos ?? worldPosition;
+
+    let entry = this._historyByTrack.get(trackId);
+    if (!entry) {
+      entry = { points: [], lastPos: null };
+      this._historyByTrack.set(trackId, entry);
+    }
+
+    // Distance gate to avoid dense speckling
+    if (entry.lastPos) {
+      const d = Cartesian3.distance(entry.lastPos, pos);
+      if (Number.isFinite(d) && d < this.options.historyMinDistanceMeters) {
+        return;
+      }
+    }
+    entry.lastPos = Cartesian3.clone(pos);
+
+    // Create the dot (grey)
+    const p = this._historyCollection.add({
+      position: pos,
+      pixelSize: this.options.historyPointPixelSize,
+        color: Color.GRAY.withAlpha(0.9),
+      show: !!isVisible,
+      disableDepthTestDistance: Number.POSITIVE_INFINITY,
+    });
+    p._createdMs = Date.now();
+
+    entry.points.push(p);
+
+    // Trim excess
+    const maxPts = this.options.historyMaxPointsPerTrack;
+    while (entry.points.length > maxPts) {
+      const old = entry.points.shift();
+      try { this._historyCollection.remove(old); } catch (_) {}
+    }
+  }
+
+  _updateHistoryFading(nowMs = Date.now()) {
+    if (!this.options.historyEnabled) return;
+    const fadeMs = this.options.historyFadeMs;
+    if (!Number.isFinite(fadeMs) || fadeMs <= 0) return;
+
+    this._historyByTrack.forEach(({ points }) => {
+      for (const pt of points) {
+        const age = Math.max(0, nowMs - (pt._createdMs ?? nowMs));
+        const t = Math.min(1, age / fadeMs); // 0..1
+        const alpha = 0.9 * (1 - t);         // fade 0.9 -> 0
+        const c = pt.color ?? Color.GRAY;
+        if (c.alpha !== alpha) {
+          pt.color = new Color(c.red, c.green, c.blue, alpha);
+        }
+      }
+    });
+  }
+
+  _setHistoryVisibility(trackId, show) {
+    const entry = this._historyByTrack.get(trackId);
+    if (!entry) return;
+    for (const pt of entry.points) pt.show = !!show;
+  }
+
+  _removeTrackHistory(trackId) {
+    const entry = this._historyByTrack.get(trackId);
+    if (!entry) return;
+    for (const pt of entry.points) {
+      try { this._historyCollection.remove(pt); } catch (_) {}
+    }
+    this._historyByTrack.delete(trackId);
   }
 }
