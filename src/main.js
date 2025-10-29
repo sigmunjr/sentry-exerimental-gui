@@ -5,6 +5,7 @@ import "./style.css";
 import Toolbar from "./button_overlay/button_overlay_main.js";
 import TrackRendering from "./cesium_layer/TrackRendering.js";
 import CameraFrustumRendering from "./cesium_layer/CameraFrustumRendering.js";
+import DebugFrameRendering from "./cesium_layer/DebugFrameRendering.js";
 import MapController from "./cesium_layer/MapController.js";
 import InputMapping, {fromCesiumEvent} from "./input_mapping/InputMapping.js";
 import defaultActionMap from "./input_mapping/default_action_map.js";
@@ -13,6 +14,7 @@ import targetListIcon from "./assets/toolbar_icons/tracks.svg?raw";
 import systemMonitorIcon from "./assets/toolbar_icons/system_monitor.svg?raw";
 import connectionsIcon from "./assets/toolbar_icons/connections.svg?raw";
 import simulationIcon from "./assets/toolbar_icons/test_simulation.svg?raw";
+import debugFramesIcon from "./assets/toolbar_icons/debug.svg?raw";
 import targetSelectorIcon from "./assets/toolbar_icons/desktop-svgrepo-com.svg?raw";
 import SimulatorRendering from "./cesium_layer/SimulatorRendering.js";
 import TargetSelectorRendering from "./cesium_layer/TargetSelectorRendering.js";
@@ -38,6 +40,12 @@ const systemMonitorToolId = toolbar.register("System Monitor", systemMonitorIcon
 toolbar.register("Connections", connectionsIcon, "../button_overlay/tools/connections.html", "../button_overlay/tools/connections.js");
 toolbar.register("Simulation Manager", simulationIcon, "../button_overlay/tools/simulation_manager.html", "../button_overlay/tools/simulation_manager.js");
 toolbar.register("Target Selector Manager", targetSelectorIcon, "../button_overlay/tools/target_selector_manager.html", "../button_overlay/tools/target_selector_manager.js");
+toolbar.register(
+    "Debug Frames",
+    debugFramesIcon,
+    "../button_overlay/tools/debug_frames.html",
+    "../button_overlay/tools/debug_frames.js"
+);
 
 toolbar
     .activate(systemMonitorToolId)
@@ -65,6 +73,8 @@ globalThis.simulatorRenderer = simulatorRenderer;
 const targetSelectorRenderer = new TargetSelectorRendering(viewer, appEvents);
 globalThis.targetSelectorRenderer = targetSelectorRenderer;
 const mapController = new MapController(viewer, {cameraRenderer});
+const debugFrameRenderer = new DebugFrameRendering(viewer, {events: appEvents});
+globalThis.debugFrameRenderer = debugFrameRenderer;
 globalThis.mapController = mapController;
 
 
@@ -109,6 +119,7 @@ function setupWebsocketConnection(url = wsUrl) {
   const targetUrl = url || wsUrl;
 
   if (activeWebsocket) {
+    debugFrameRenderer.attachConnection(null);
     activeWebsocketCleanup?.();
     dispatchSimulatorReset(activeWebsocketCleanup.url);
     dispatchTargetSelectorReset(activeWebsocketCleanup.url);
@@ -175,6 +186,8 @@ function setupWebsocketConnection(url = wsUrl) {
       appEvents.dispatchEvent(new CustomEvent("target-selector-area", {detail: protectArea}));
     }
   }, "ProtectArea"))
+
+  debugFrameRenderer.attachConnection(connection);
 
   activeWebsocket = connection;
   activeWebsocketCleanup = () => {

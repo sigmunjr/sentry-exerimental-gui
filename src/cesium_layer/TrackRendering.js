@@ -282,7 +282,7 @@ export default class TrackRendering {
           disableDepthTestDistance: Number.POSITIVE_INFINITY,
         },
         label: {
-          text: trackId,
+          text: label ?? trackId,
           font: this.options.labelFont,
           fillColor: Color.WHITE,
           outlineWidth: 2,
@@ -300,7 +300,7 @@ export default class TrackRendering {
         entity.position = sampledPosition;
       }
       if (entity.label) {
-        entity.label.text = trackId;
+        entity.label.text = label ?? trackId;
       }
       if (entity.billboard && icon.url && entity.billboard.image !== icon.url) {
         entity.billboard.image = icon.url;

@@ -226,6 +226,89 @@ body,
   box-shadow: 0 0 0 1px rgba(0, 153, 255, 0.35);
 }
 
+.debug-frame-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.debug-frame-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.debug-frame-toggle input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: rgba(0, 153, 255, 0.8);
+}
+
+.debug-frame-list {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.02));
+  padding: 0.5rem 0.4rem 0.5rem 0.5rem;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.debug-frame-list.is-empty {
+  display: none;
+}
+
+.debug-frame-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.debug-frame-row {
+  margin: 0;
+}
+
+.debug-frame-row-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.55rem;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid transparent;
+  transition: background 0.2s ease, border-color 0.2s ease;
+  cursor: pointer;
+}
+
+.debug-frame-row-toggle:hover {
+  background: rgba(0, 153, 255, 0.35);
+  border-color: rgba(0, 153, 255, 0.45);
+}
+
+.debug-frame-row-toggle.is-disabled,
+.debug-frame-row-toggle.is-disabled:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: transparent;
+  opacity: 0.65;
+  cursor: default;
+}
+
+.debug-frame-row-toggle input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: rgba(0, 153, 255, 0.8);
+}
+
+.debug-frame-row-label {
+  font-size: 0.95rem;
+  font-weight: 500;
+  word-break: break-word;
+}
+
 .target-list-empty {
   margin: 0;
   font-size: 0.9rem;
