@@ -5,6 +5,8 @@ import {
   Credit,
   Ellipsoid,
   Math as CesiumMath,
+  BoundingSphere,
+  HeadingPitchRange,
   Rectangle,
   SceneMode,
   WebMapTileServiceImageryProvider,
@@ -39,6 +41,8 @@ export default class MapController {
 
     this.sceneModeButton = this._createSceneModeButton();
     this._updateSceneModeButton();
+
+    this.jumpPlatformButton = this._createJumpPlatformButton();
 
     if (this.cameraRenderer) {
       this.cameraRenderer.setSceneMode("3D");
@@ -197,6 +201,67 @@ export default class MapController {
     document.body.appendChild(button);
     button.addEventListener("click", () => this.toggleSceneMode());
     return button;
+  }
+
+  _createJumpPlatformButton() {
+    const button = document.createElement("button");
+    button.id = "jumpPlatformButton";
+    button.type = "button";
+    button.textContent = "Jump to Platform";
+    button.addEventListener("click", () => this.jumpToPlatform());
+    document.body.appendChild(button);
+    return button;
+  }
+
+  jumpToPlatform() {
+    const renderer = globalThis.trackRenderer;
+    const platformEntity = renderer?.platformEntity;
+    if (!platformEntity) {
+      console.warn("No platform entity available to jump to.");
+      return;
+    }
+
+    const time = this.viewer.clock.currentTime;
+    let positionProperty = platformEntity.position;
+    if (!positionProperty) {
+      console.warn("Platform entity has no position property.");
+      return;
+    }
+
+    const position =
+      typeof positionProperty.getValue === "function"
+        ? positionProperty.getValue(time)
+        : positionProperty;
+    if (!position) {
+      console.warn("Unable to resolve platform position value.");
+      return;
+    }
+
+    const ellipsoid = this.viewer.scene.globe?.ellipsoid || Ellipsoid.WGS84;
+    const cartographic = ellipsoid.cartesianToCartographic(position);
+    if (!cartographic) {
+      console.warn("Unable to derive cartographic position for platform.");
+      return;
+    }
+
+    const height = Math.max(cartographic.height, 50);
+    const offsetHeight = Math.max(height + 500, 600);
+
+    this.viewer.camera.flyTo({
+      destination: Cartesian3.fromRadians(
+        cartographic.longitude,
+        cartographic.latitude,
+        offsetHeight,
+        ellipsoid,
+        new Cartesian3()
+      ),
+      orientation: {
+        heading: 0.0,
+        pitch: CesiumMath.toRadians(-90),
+        roll: 0.0,
+      },
+      duration: 1.5,
+    });
   }
 
   _updateSceneModeButton() {
