@@ -252,7 +252,7 @@ export default function initTargetList(container) {
 
             const iconCaption = document.createElement("span");
             iconCaption.className = "target-list-icon-caption";
-            iconCaption.textContent = track.label || "Unknown";
+            iconCaption.textContent = normaliseClassName(track.iconKey) || "Unknown";
 
             iconCol.appendChild(iconHolder);
             iconCol.appendChild(iconCaption);

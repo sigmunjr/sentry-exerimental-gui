@@ -661,8 +661,8 @@ body,
 
 .tool-window {
   position: fixed;
-  min-width: 520px;
-  max-width: 900px;
+  min-width: 420px;
+  max-width: 800px;
   min-height: 640px;
   resize: both;
   overflow: hidden;
