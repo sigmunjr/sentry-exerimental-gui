@@ -67,6 +67,20 @@ inputMapping.registerAction("log-track-selection", ({payload}) => {
   if (payload) {
     // eslint-disable-next-line no-console
     console.info("Selected entity", payload?.id ?? payload?.name ?? payload);
+
+    if ((payload?.id ?? "").substring(0, 6) === "track-")
+    {
+      const track_id = payload.id.substring(6);
+
+      if (activeWebsocket)
+      {
+        activeWebsocket.send(JSON.stringify({type: "SelectTrack", id: track_id}));
+      }
+    }
+  }
+  else
+  {
+    activeWebsocket.send(JSON.stringify({type: "SelectTrack", id: "no-track"}));
   }
 });
 
