@@ -74,6 +74,9 @@ export default class TrackRendering {
       rangeRingOutlineWidth: options.rangeRingOutlineWidth ?? 2,
       rangeRingColor: options.rangeRingColor ?? Color.GRAY.withAlpha(0.8),
 
+      // NEW: toggle for showing clutter labels
+      showClutterLabels: options.showClutterLabels ?? false,
+
       ...options,
     };
 
@@ -99,8 +102,8 @@ export default class TrackRendering {
     }
 
     // platform-centric rings
-    this._platformGround = null;      // Cartesian3 on (ellipsoid/terrain) under platform
-    this._platformRangeRings = [];    // array of ring entities centered on platform
+    this._platformGround = null;      // Cartesian3 on ellipsoid/terrain under platform
+    this._platformRangeRings = [];    // ring entities centered on platform
 
     // Keep rings synced with platform even if no tracker_pos arrives this tick
     if (this.viewer?.clock?.onTick?.addEventListener) {
@@ -147,7 +150,28 @@ export default class TrackRendering {
    * Synchronises tracked-entity billboards with a `TrackerState` payload.
    * Missing ids are pruned so the scene mirrors the most recent message exactly.
    */
+  setShowClutterLabels(show) {
+    this.options.showClutterLabels = !!show;
 
+    // Apply immediately to existing clutter tracks
+    this.tracks.forEach((entity, trackId) => {
+      const meta = this.trackMetadata.get(trackId);
+      const classVal = meta?.classification;
+      const className = String(
+        typeof classVal === "number"
+          ? ({0:"clutter",1:"person",2:"vehicle",3:"uav",4:"airplane",5:"bird",6:"helicopter",7:"boat"}[classVal] ?? "clutter")
+          : classVal ?? "clutter"
+      ).toLowerCase();
+
+      if (className === "clutter" && entity?.label) {
+        entity.label.show = !!this.options.showClutterLabels;
+      }
+    });
+  }
+
+  /**
+   * Main sync with a `TrackerState` payload.
+   */
   handleTrackerState(message) {
 
     if (!message || !Array.isArray(message.objects)) {
@@ -166,10 +190,7 @@ export default class TrackRendering {
 
     if (Array.isArray(message.tracker_pos)) {
       const platformPosition = Cartesian3.fromArray(message.tracker_pos);
-      this._upsertPlatformEntity(
-        platformPosition,
-        message.tracker_id || "platform",
-      );
+      this._upsertPlatformEntity(platformPosition, message.tracker_id || "platform");
       this.platformFrame = frame;
     }
     const currentTrackIds = new Set();
@@ -179,7 +200,6 @@ export default class TrackRendering {
       const id = object.id ?? object.track_id;
       const positionArray = object.pos ?? object.position;
 
-      // Skip if no id or invalid position
       if (!id || !positionArray) return;
 
       // Handle explicit "dead" flags immediately
@@ -212,11 +232,7 @@ export default class TrackRendering {
           positionArray[2] === 0);
 
       if (isZeroPosition) {
-        console.warn(
-          `[TrackRendering] Skipping track with zero position:`,
-          id,
-          positionArray,
-        );
+        console.warn("[TrackRendering] Skipping track with zero position:", id, positionArray);
         return;
       }
 
@@ -245,17 +261,27 @@ export default class TrackRendering {
       }
 
       const label = `${labelName} (${object.id ?? id})`;
-      const iconDescriptor = getTargetIconDescriptor(labelName, {
-        variant: "hostile",
-      });
+      const iconDescriptor = getTargetIconDescriptor(labelName, { variant: "hostile" });
 
-      const entity = this._upsertTrackEntity(
+/*
+
+        const isUAV =
+            (typeof object.label === "number" && object.label === 3) ||
+            String(labelName).toLowerCase() === "uav";
+
+        const label = `${labelName} (${object.id ?? id})`;
+        const iconDescriptor = getTargetIconDescriptor(labelName, {
+            variant: isUAV ? "hostile" : "friendly",
+        });
+*/
+
+        const entity = this._upsertTrackEntity(
         id,
         worldPosition,
         label,
         sampleTime,
         iconDescriptor,
-        labelName, // pass class name so we can size billboards
+        labelName // for size and label toggle
       );
       if (!entity) return;
 
@@ -270,11 +296,11 @@ export default class TrackRendering {
             iconKey: iconDescriptor.key,
             classification: object.label ?? 0, // number or string
             lastUpdateMs: Date.now(),
-        firstSeenMs, // preserved
+        firstSeenMs,
         });
 
-      // Add a small history dot at this position (selected track red, others grey)
-      this._recordHistory(id, worldPosition, sampleTime, entity.show);
+      // Add a small history dot at this position (selected track red, others grey), respecting depth so billboards are on top
+      this._recordHistory(id, worldPosition, entity.show);
 
       // Apply visibility based on class filter
       this._applyTrackVisibility(entity, object.label ?? 0, id);
@@ -282,10 +308,8 @@ export default class TrackRendering {
 
     // --- prune missing tracks (ids not seen in this message) ---
     const toRemove = [];
-    this.tracks.forEach((entity, trackId) => {
-      if (!seenIds.has(trackId)) {
-        toRemove.push(trackId);
-      }
+    this.tracks.forEach((_, trackId) => {
+      if (!seenIds.has(trackId)) toRemove.push(trackId);
     });
     toRemove.forEach((trackId) => this._removeTrack(trackId));
 
@@ -295,9 +319,7 @@ export default class TrackRendering {
       const stale = [];
       this.trackMetadata.forEach((meta, trackId) => {
         if (!meta?.lastUpdateMs) return;
-        if (nowMs - meta.lastUpdateMs > this.options.trackTtlMs) {
-          stale.push(trackId);
-        }
+        if (nowMs - meta.lastUpdateMs > this.options.trackTtlMs) stale.push(trackId);
       });
       stale.forEach((trackId) => this._removeTrack(trackId));
     }
@@ -309,11 +331,10 @@ export default class TrackRendering {
     if (this.tracks.size === 0) {
       setMapBorder("#00ff00"); // green when no tracks
     } else {
-      const elapsed = now - this.lastNewTrackTime;
-      if (elapsed > 2000) {
-        setMapBorder("orange"); // orange if >2000 ms since last new track
+      const elapsed = nowMs - this.lastNewTrackTime;
+      if (elapsed > 2000) setMapBorder("orange");
       }
-    }
+
     this.previousTrackIds = currentTrackIds;
     return {
       frame,
@@ -334,21 +355,11 @@ export default class TrackRendering {
 
     if (frame === "tracker") {
       if (!this.platformTransform) return null;
-      return Matrix4.multiplyByPoint(
-        this.platformTransform,
-        posCartesian,
-        new Cartesian3(),
-      );
+      return Matrix4.multiplyByPoint(this.platformTransform, posCartesian, new Cartesian3());
     }
-
-    // ECEF/world frame or unknown frame: return as-is
-    return posCartesian;
+    return posCartesian; // already world/ECEF
   }
 
-  /**
-   * Creates the platform billboard if missing, otherwise nudges it to the new location.
-   * Also updates platform-ground and platform-centric range rings.
-   */
   _upsertPlatformEntity(position /*, trackerId */) {
     if (!this.platformEntity) {
       const platformIcon = getPlatformIconDescriptor();
@@ -398,11 +409,11 @@ export default class TrackRendering {
     const icon = iconDescriptor ?? getTargetIconDescriptor(label);
     const { position: projectedPosition, ground: groundPosition } =
       this._projectTrackPosition(worldPosition);
-    const sampledPosition = Cartesian3.clone(
-      projectedPosition ?? worldPosition,
-    );
+    const sampledPosition = Cartesian3.clone(projectedPosition ?? worldPosition);
 
     const dims = this._getBillboardDimsFor(className);
+    const isClutter = String(className).toLowerCase() === "clutter";
+    const labelShouldShow = !isClutter || !!this.options.showClutterLabels;
 
     if (!entity) {
       entity = this.entities.add({
@@ -426,6 +437,7 @@ export default class TrackRendering {
           showBackground: true,
           backgroundColor: Color.BLACK.withAlpha(0.6),
           pixelOffset: new Cartesian2(0, dims.pixelOffsetY),
+          show: labelShouldShow, // ← respects clutter toggle
         },
       });
       this.tracks.set(trackId, entity);
@@ -438,6 +450,7 @@ export default class TrackRendering {
       if (entity.label) {
         entity.label.text = label ?? trackId;
         entity.label.pixelOffset = new Cartesian2(0, dims.pixelOffsetY);
+        entity.label.show = labelShouldShow; // ← update on changes
       }
       if (entity.billboard) {
         if (icon.url && entity.billboard.image !== icon.url) {
@@ -459,7 +472,7 @@ export default class TrackRendering {
       entity._trackPolylineCallback = new CallbackProperty(
         (time, result) =>
           this._getTrackPolylinePositions(trackId, entity, time, result),
-        false,
+        false
       );
     }
     const isSelected = !!entity._isSelected;
@@ -469,22 +482,16 @@ export default class TrackRendering {
       entity.polyline = {
         positions: entity._trackPolylineCallback,
         width: 3,
-        clampToGround: false,                 // draw in 3D space
-        material: baseColor,                  // visible normally
-        depthFailMaterial: baseColor,         // visible even when occluded by globe/terrain
-        // arcType: ArcType.NONE,             // straight segment; optional
+        clampToGround: false,                 // 3D space
+        material: baseColor,                  // normal
+        depthFailMaterial: baseColor,         // when occluded
       };
       return;
     }
     entity.polyline.positions = entity._trackPolylineCallback;
     entity.polyline.width = 3;
-    if (!isSelected) {
-      entity.polyline.material = Color.GRAY.withAlpha(0.8);
-      entity.polyline.depthFailMaterial = Color.GRAY.withAlpha(0.8);
-    } else {
-      entity.polyline.material = Color.RED.withAlpha(0.8);
-      entity.polyline.depthFailMaterial = Color.RED.withAlpha(0.8);
-    }
+    entity.polyline.material = baseColor;
+    entity.polyline.depthFailMaterial = baseColor;
   }
 
   _getTrackPolylinePositions(trackId, entity, time, result) {
@@ -496,7 +503,7 @@ export default class TrackRendering {
     const entityPosition = this._getEntityPosition(
       entity,
       sampleTime,
-      this._polylinePositionScratch,
+      this._polylinePositionScratch
     );
     if (!entityPosition) return result;
 
@@ -516,9 +523,6 @@ export default class TrackRendering {
     return entity.position;
   }
 
-  /**
-   * Pushes a 3D sample to the surface so we can draw a line-of-sight polyline down to the ground.
-   */
   _projectTrackPosition(worldPosition) {
     if (!worldPosition) {
       return { position: null, ground: null };
@@ -548,7 +552,7 @@ export default class TrackRendering {
     const groundPosition = Cartesian3.fromRadians(
       cartographic.longitude,
       cartographic.latitude,
-      surfaceHeight,
+      surfaceHeight
     );
 
     const altitude =
@@ -558,7 +562,7 @@ export default class TrackRendering {
     const adjustedPosition = Cartesian3.fromRadians(
       cartographic.longitude,
       cartographic.latitude,
-      adjustedHeight,
+      adjustedHeight
     );
 
     return {
@@ -606,9 +610,7 @@ export default class TrackRendering {
   }
 
   clear() {
-    Array.from(this.tracks.keys()).forEach((trackId) =>
-      this._removeTrack(trackId),
-    );
+    Array.from(this.tracks.keys()).forEach((trackId) => this._removeTrack(trackId));
     if (this.platformEntity) {
       this.entities.remove(this.platformEntity);
       this.platformEntity = null;
@@ -636,9 +638,6 @@ export default class TrackRendering {
     this._selectedTrackId = null;
   }
 
-  /**
-   * Chooses a timestamp for the latest sample so Cesium can interpolate motion correctly.
-   */
   _getSampleTime(message) {
     const timestamp = message?.timestamp;
     if (typeof timestamp === "number" && Number.isFinite(timestamp)) {
@@ -651,10 +650,6 @@ export default class TrackRendering {
     return JulianDate.now();
   }
 
-  /**
-   * Internal: toggle entity visibility based on current class filter.
-   * Also toggles history dots for that track.
-   */
   _applyTrackVisibility(entity, classification, trackIdFromCaller) {
     if (!entity) return;
     const trackId =
@@ -680,59 +675,57 @@ export default class TrackRendering {
     const base = this.options.trackBillboardSize;
     const isClutter = String(className).toLowerCase() === "clutter";
     const scale = isClutter ? this.options.clutterScale : 1.0;
-    const size = Math.max(10, Math.round(base * scale)); // don’t let it get too tiny
-    // label sits just above icon; negative Y moves label upward
+    const size = Math.max(10, Math.round(base * scale)); // keep reasonable
     return { width: size, height: size, pixelOffsetY: -(size + 4) };
   }
 
   // ---------- History (dots) helpers ----------
+  _recordHistory(trackId, worldPosition, isVisible = true) {
+        if (!this.options.historyEnabled) return;
+        if (!worldPosition) return;
 
-  _recordHistory(trackId, worldPosition /*, sampleTime*/, isVisible = true) {
-    if (!this.options.historyEnabled) return;
-    if (!worldPosition) return;
+        const { position: adjustedPos } = this._projectTrackPosition(worldPosition);
+        const pos = adjustedPos ?? worldPosition;
 
-    const { position: adjustedPos } = this._projectTrackPosition(worldPosition);
-    const pos = adjustedPos ?? worldPosition;
+        let entry = this._historyByTrack.get(trackId);
+        if (!entry) {
+            entry = { points: [], lastPos: null };
+            this._historyByTrack.set(trackId, entry);
+        }
 
-    let entry = this._historyByTrack.get(trackId);
-    if (!entry) {
-      entry = { points: [], lastPos: null };
-      this._historyByTrack.set(trackId, entry);
+    // Distance gate
+        if (entry.lastPos) {
+            const d = Cartesian3.distance(entry.lastPos, pos);
+            if (Number.isFinite(d) && d < this.options.historyMinDistanceMeters) {
+                return;
+            }
+        }
+        entry.lastPos = Cartesian3.clone(pos);
+
+    // base color depends on selection
+        const isSelected = (trackId === this._selectedTrackId);
+        const baseColor = isSelected ? Color.RED : Color.GRAY;
+
+    // Draw dots with depth testing ON so billboards stay on top visually
+        const p = this._historyCollection.add({
+            position: pos,
+            pixelSize: this.options.historyPointPixelSize,
+            color: baseColor.withAlpha(0.9),
+            show: !!isVisible,
+      disableDepthTestDistance: 0.0, // respect depth
+        });
+        p._createdMs = Date.now();
+    p._baseColor = baseColor;
+
+        entry.points.push(p);
+
+    // Trim
+        const maxPts = this.options.historyMaxPointsPerTrack;
+        while (entry.points.length > maxPts) {
+            const old = entry.points.shift();
+            try { this._historyCollection.remove(old); } catch (_) {}
+        }
     }
-
-    // Distance gate to avoid dense speckling
-    if (entry.lastPos) {
-      const d = Cartesian3.distance(entry.lastPos, pos);
-      if (Number.isFinite(d) && d < this.options.historyMinDistanceMeters) {
-        return;
-      }
-    }
-    entry.lastPos = Cartesian3.clone(pos);
-
-    // base color depends on whether this track is selected
-    const isSelected = (trackId === this._selectedTrackId);
-    const baseColor = isSelected ? Color.RED : Color.GRAY;
-
-    // Create the dot
-    const p = this._historyCollection.add({
-      position: pos,
-      pixelSize: this.options.historyPointPixelSize,
-      color: baseColor.withAlpha(0.9), // start mostly opaque
-      show: !!isVisible,
-      disableDepthTestDistance: Number.POSITIVE_INFINITY,
-    });
-    p._createdMs = Date.now();
-    p._baseColor = baseColor; // remember hue for fading
-
-    entry.points.push(p);
-
-    // Trim excess
-    const maxPts = this.options.historyMaxPointsPerTrack;
-    while (entry.points.length > maxPts) {
-      const old = entry.points.shift();
-      try { this._historyCollection.remove(old); } catch (_) {}
-    }
-  }
 
   _updateHistoryFading(nowMs = Date.now()) {
     if (!this.options.historyEnabled) return;
@@ -742,8 +735,8 @@ export default class TrackRendering {
     this._historyByTrack.forEach(({ points }) => {
       for (const pt of points) {
         const age = Math.max(0, nowMs - (pt._createdMs ?? nowMs));
-        const t = Math.min(1, age / fadeMs); // 0..1
-        const alpha = 0.9 * (1 - t);         // fade 0.9 -> 0
+        const t = Math.min(1, age / fadeMs);
+        const alpha = 0.9 * (1 - t);
         const base = pt._baseColor ?? Color.GRAY;
         const cur = pt.color ?? base;
         if (
@@ -816,7 +809,7 @@ export default class TrackRendering {
           // Nudge 1 meter above ellipsoid so outline is always visible even with Terrain.NONE
           if (this._platformGround) {
             const g = this._platformGround;
-            return new Cartesian3(g.x, g.y, g.z); // position used with ellipse.height below
+            return new Cartesian3(g.x, g.y, g.z);
           }
           return this.platformEntity?.position ?? undefined;
         }, false);
@@ -826,7 +819,7 @@ export default class TrackRendering {
           ellipse: {
             semiMajorAxis: radius,
             semiMinorAxis: radius,
-            height: 1,                    // <- draw above ellipsoid; avoids clamp quirks
+            height: 1,                    // draw slightly above ellipsoid
             material: Color.TRANSPARENT,
             outline: true,
             outlineColor: color,
@@ -859,7 +852,7 @@ export default class TrackRendering {
     this._platformRangeRings.length = 0;
   }
 
-  // ---------- Selection highlight helpers ----------
+  // ---------- Selection highlight ----------
 
   _applySelectionHighlight(nextTrackId) {
     const prev = this._selectedTrackId;
@@ -889,7 +882,6 @@ export default class TrackRendering {
     const now = Date.now();
     for (const pt of entry.points) {
       pt._baseColor = baseColor;
-      // immediately update its displayed color to the same age-based alpha
       const age = Math.max(0, now - (pt._createdMs ?? now));
       const t = this.options.historyFadeMs > 0 ? Math.min(1, age / this.options.historyFadeMs) : 0;
       const alpha = 0.9 * (1 - t);
@@ -901,7 +893,7 @@ export default class TrackRendering {
     const ent = this.tracks.get(trackId);
     if (ent?.polyline) {
       ent.polyline.material = color;
-      ent.polyline.depthFailMaterial = color; // <- critical for visibility
+      ent.polyline.depthFailMaterial = color;
     }
   }
 }
