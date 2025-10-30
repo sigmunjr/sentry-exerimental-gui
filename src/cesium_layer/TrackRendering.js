@@ -461,14 +461,6 @@ export default class TrackRendering {
           verticalOrigin: VerticalOrigin.BOTTOM,
           disableDepthTestDistance: Number.POSITIVE_INFINITY,
         },
-        label: {
-          text: "Platform",
-          fillColor: Color.BLACK,
-          showBackground: true,
-          backgroundColor: this.options.platformColor.withAlpha(0.7),
-          font: this.options.labelFont,
-          pixelOffset: new Cartesian2(0, -66),
-        },
       });
     } else {
       this.platformEntity.position = position;
