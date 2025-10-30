@@ -157,7 +157,6 @@ function compareTrackRecords(a, b) {
 export default function initTargetList(container) {
     const listEl = container.querySelector("[data-target-list]");
     const emptyEl = container.querySelector("[data-target-list-empty]");
-    const resizerEl = container.querySelector("[data-target-list-resizer]");
     const events = getAppEvents();
     const viewer = getViewer();
 
@@ -173,46 +172,9 @@ export default function initTargetList(container) {
     const state = {
         tracks: [],
         visibleClasses: new Set([0, 1, 2, 3, 4, 5, 6, 7]), // defaults
-        desiredHeight: 320,
     };
 
     let ageTimer = null;
-    let resizeState = null;
-
-    const rootPanel = container.closest(".target-list-panel");
-    if (rootPanel) {
-        rootPanel.style.setProperty("--target-list-height", `${state.desiredHeight}px`);
-    }
-
-    function applyHeight(height) {
-        const clamped = Math.max(180, Math.min(640, height));
-        state.desiredHeight = clamped;
-        rootPanel?.style.setProperty("--target-list-height", `${clamped}px`);
-    }
-
-    function beginResize(event) {
-        if (!rootPanel) return;
-        const rect = rootPanel.getBoundingClientRect();
-        resizeState = {
-            startY: event.clientY,
-            startHeight: rect.height,
-        };
-        document.addEventListener("pointermove", onResizeMove, {passive: true});
-        document.addEventListener("pointerup", endResize, {passive: true});
-    }
-
-    function onResizeMove(event) {
-        if (!resizeState) return;
-        const delta = event.clientY - resizeState.startY;
-        applyHeight(resizeState.startHeight + delta);
-    }
-
-    function endResize() {
-        if (!resizeState) return;
-        resizeState = null;
-        document.removeEventListener("pointermove", onResizeMove, {passive: true});
-        document.removeEventListener("pointerup", endResize, {passive: true});
-    }
 
     function tracksEqual(nextTracks) {
         if (state.tracks.length !== nextTracks.length) return false;
@@ -441,18 +403,6 @@ export default function initTargetList(container) {
     events.addEventListener("mission-set-changed", handleMissionSetChanged);
     events.addEventListener("track-filter-changed", handleFilterChange);
 
-    if (resizerEl) {
-        const handleResizeStart = (event) => {
-            if (event.button !== 0) return;
-            if (resizerEl.setPointerCapture) {
-                resizerEl.setPointerCapture(event.pointerId);
-            }
-            beginResize(event);
-        };
-        resizerEl.addEventListener("pointerdown", handleResizeStart);
-        resizerEl._onResizeStart = handleResizeStart;
-    }
-
     const selectionListener = viewer?.selectedEntityChanged;
     if (selectionListener?.addEventListener) {
         selectionListener.addEventListener(handleSelectionChanged);
@@ -466,10 +416,6 @@ export default function initTargetList(container) {
             events.removeEventListener("tracker-state", handleTrackerState);
             events.removeEventListener("track-filter-changed", handleFilterChange);
             events.removeEventListener("mission-set-changed", handleMissionSetChanged);
-        }
-        if (resizerEl && resizerEl._onResizeStart) {
-            resizerEl.removeEventListener("pointerdown", resizerEl._onResizeStart);
-            delete resizerEl._onResizeStart;
         }
         if (selectionListener?.removeEventListener) {
             selectionListener.removeEventListener(handleSelectionChanged);
