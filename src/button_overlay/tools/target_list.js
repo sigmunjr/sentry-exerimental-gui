@@ -257,10 +257,29 @@ export default function initTargetList(container) {
             iconCol.appendChild(iconHolder);
             iconCol.appendChild(iconCaption);
 
-            // Middle: Track ID
-            const idCol = document.createElement("span");
-            idCol.className = "target-list-info";
-            idCol.textContent = track.trackId ? String(track.trackId) : "Track";
+            // Middle: Track ID + Telemetry
+            const infoCol = document.createElement("span");
+            infoCol.className = "target-list-info";
+            infoCol.textContent = track.trackId ? String(track.trackId) : "Track";
+
+            const telemetryCol = document.createElement("span");
+            telemetryCol.className = "target-list-telemetry";
+
+            const rangeValue = Number.isFinite(track.range) ? track.range : null;
+            const altitudeValue = Number.isFinite(track.altitude) ? track.altitude : null;
+
+            const rangeEl = document.createElement("span");
+            rangeEl.className = "target-list-telemetry-item";
+            rangeEl.textContent = rangeValue !== null ? `Range: ${Math.round(rangeValue)} m` : "Range: —";
+            rangeEl.title = "Range";
+
+            const altitudeEl = document.createElement("span");
+            altitudeEl.className = "target-list-telemetry-item";
+            altitudeEl.textContent = altitudeValue !== null ? `Altitude: ${Math.round(altitudeValue)} m` : "Altitude: —";
+            altitudeEl.title = "Altitude";
+
+            telemetryCol.appendChild(rangeEl);
+            telemetryCol.appendChild(altitudeEl);
 
             // Right: Lifetime (age since first seen)
             const ageCol = document.createElement("span");
@@ -270,7 +289,8 @@ export default function initTargetList(container) {
             ageCol.textContent = firstSeenMs ? formatAge(Date.now() - firstSeenMs) : "—";
 
             btn.appendChild(iconCol);
-            btn.appendChild(idCol);
+            btn.appendChild(infoCol);
+            btn.appendChild(telemetryCol);
             btn.appendChild(ageCol);
 
             if (viewer?.selectedEntity?.id === track.entityId) {
@@ -320,6 +340,8 @@ export default function initTargetList(container) {
             entityId: t.entityId,
             label: t.label,
             iconKey: t.iconKey,
+            range: Number.isFinite(t.range) ? t.range : null,
+            altitude: Number.isFinite(t.altitude) ? t.altitude : null,
         }));
         mappedTracks.sort(compareTrackRecords);
         if (tracksEqual(mappedTracks)) {

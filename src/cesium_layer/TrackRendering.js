@@ -367,6 +367,13 @@ export default class TrackRendering {
         const prevMeta = this.trackMetadata.get(id);
         const firstSeenMs = prevMeta?.firstSeenMs ?? Date.now();
 
+        const rangeValue = Array.isArray(object.range)
+          ? Number(object.range[0])
+          : Number(object.range ?? prevMeta?.range ?? NaN);
+        const altitudeValue = Array.isArray(object.altitude)
+          ? Number(object.altitude[0])
+          : Number(object.altitude ?? prevMeta?.altitude ?? NaN);
+
         seenIds.add(id);
         this.trackMetadata.set(id, {
             entityId: entity.id,
@@ -374,6 +381,8 @@ export default class TrackRendering {
         classification: object.label ?? 0,
             lastUpdateMs: Date.now(),
         firstSeenMs,
+        range: Number.isFinite(rangeValue) ? rangeValue : null,
+        altitude: Number.isFinite(altitudeValue) ? altitudeValue : null,
         });
 
       // History dot (selected track red, others grey), respecting depth so billboards are on top
@@ -685,6 +694,8 @@ export default class TrackRendering {
       label: meta?.label ?? `Track ${trackId}`,
       // For legacy consumers expecting an iconKey, return the class name.
       iconKey: classIdToName(meta?.classification ?? "clutter"),
+      range: meta?.range ?? null,
+      altitude: meta?.altitude ?? null,
     }));
   }
 
