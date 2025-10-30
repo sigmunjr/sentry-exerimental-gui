@@ -30,7 +30,7 @@ export default class DebugFrameRendering {
     this.options = {length};
 
     this.connection = null;
-    this.enabled = true;
+    this.enabled = false;
     this.isListening = false;
     this.unsubscribe = null;
 
