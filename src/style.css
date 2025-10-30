@@ -691,6 +691,42 @@ body,
   min-width: 250px;
 }
 
+.mission-set-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.mission-set-label {
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+.mission-set-select {
+  appearance: none;
+  padding: 0.35rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(20, 20, 20, 0.85);
+  color: inherit;
+  font: inherit;
+}
+
+.mission-set-select:focus {
+  outline: none;
+  border-color: rgba(0, 153, 255, 0.6);
+  box-shadow: 0 0 0 2px rgba(0, 153, 255, 0.2);
+}
+
+.mission-set-status {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
 .track-filter-list {
   display: flex;
   flex-direction: column;

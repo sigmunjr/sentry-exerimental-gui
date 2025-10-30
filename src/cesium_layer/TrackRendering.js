@@ -11,14 +11,33 @@ import {
   HeightReference,
 } from "cesium";
 import {
-  getPlatformIconDescriptor,
-  getTargetIconDescriptor,
-} from "../target_icons/iconRegistry.js";
+  DEFAULT_MISSION_SET,
+  resolveMissionSetFolder,
+} from "../target_icons/missionSetRegistry.js";
 
 /**
- * Changes border color when a new UAV is detected and tracked
- *
+ * Utility: turn classifier id/string into a canonical class name used for icon filenames.
  */
+function classIdToName(label) {
+  if (typeof label === "number") {
+    switch (label) {
+      case 0: return "clutter";
+      case 1: return "person";
+      case 2: return "vehicle";
+      case 3: return "uav";
+      case 4: return "airplane";
+      case 5: return "bird";
+      case 6: return "helicopter";
+      case 7: return "boat";
+      default: return "clutter";
+    }
+  }
+  if (typeof label === "string" && label.trim()) {
+    return label.trim().toLowerCase();
+  }
+  return "clutter";
+}
+
 function setMapBorder(color) {
   const container = document.getElementById("cesiumContainer");
   if (container) {
@@ -77,8 +96,17 @@ export default class TrackRendering {
       // NEW: toggle for showing clutter labels
       showClutterLabels: options.showClutterLabels ?? false,
 
+      // --- MISSION SETS ---
+      // The folder name under target_icons/mission_sets/<missionSet>/... (e.g., "nato", "civil", "default")
+      missionSet: options.missionSet ?? DEFAULT_MISSION_SET ?? "default",
+      // missionSet: options.missionSet ?? "hostile",
+      // Optional per-class filename overrides, e.g. { uav: "uav_alt.svg", platform: "platform_big.svg" }
+      missionSetOverrides: { ...(options.missionSetOverrides ?? {}) },
+
       ...options,
     };
+
+    this.options.missionSet = this._resolveMissionSetFolderName(this.options.missionSet);
 
     // filtering state: null = show all; otherwise Set of allowed classes (number or string)
     this._allowedClasses = null;
@@ -117,11 +145,87 @@ export default class TrackRendering {
         }
       });
     }
+
+    // Cache icon URLs for current mission set to avoid string churn
+    this._iconUrlCache = new Map(); // key: `${missionSet}|${name}|${overrideFile ?? ""}` -> url
+
+    // Optional: listen for app-global mission set change events
+    if (globalThis.appEvents?.addEventListener) {
+      globalThis.appEvents.addEventListener("mission-set-changed", (evt) => {
+        const name = evt?.detail?.name;
+        const overrides = evt?.detail?.overrides;
+        if (name) this.setMissionSet(name, overrides);
+      });
+    }
+
+    // (Optional) external transformation from tracker frame to ECEF/world
+    this.platformTransform = null;
+  }
+
+  /* ========== Mission set support ========== */
+
+  _resolveMissionSetFolderName(name) {
+    return resolveMissionSetFolder(name) ?? DEFAULT_MISSION_SET ?? name ?? "Default";
+  }
+
+  _iconUrlFor(name, { isPlatform = false } = {}) {
+    const setName = this._resolveMissionSetFolderName(this.options.missionSet);
+    const overrideFile = isPlatform
+      ? (this.options.missionSetOverrides?.platform ?? null)
+      : (this.options.missionSetOverrides?.[name] ?? null);
+
+    const cacheKey = `${setName}|${name}|${overrideFile ?? ""}`;
+    if (this._iconUrlCache.has(cacheKey)) return this._iconUrlCache.get(cacheKey);
+
+    const file = overrideFile ?? `${name}.svg`;
+
+    // Use import.meta.url to get a reliable, bundler-friendly absolute URL
+    let url;
+    try {
+      url = new URL(
+        `../assets/target_icons/mission_sets/${setName}/${file}`,
+        import.meta.url
+      ).toString();
+    } catch {
+      // Fallback to relative (some toolchains may still handle it)
+      url = `../assets/target_icons/mission_sets/${setName}/${file}`;
+    }
+
+    this._iconUrlCache.set(cacheKey, url);
+    return url;
   }
 
   /**
-   * Public API: set allowed classes for filtering (e.g., new Set([1, "uav"]))
+   * Public: switch active mission set (and optional overrides) and refresh all icons.
    */
+  setMissionSet(missionSetName, overrides = undefined) {
+    const resolvedName = this._resolveMissionSetFolderName(missionSetName);
+    if (!resolvedName || typeof resolvedName !== "string") return;
+    this.options.missionSet = resolvedName;
+    if (overrides && typeof overrides === "object") {
+      this.options.missionSetOverrides = { ...overrides };
+    }
+
+    // Clear cache since mission set / overrides changed
+    this._iconUrlCache.clear();
+
+    // Refresh all existing icons
+    this.tracks.forEach((entity, trackId) => {
+      const meta = this.trackMetadata.get(trackId);
+      const className = classIdToName(meta?.classification ?? "clutter");
+      const url = this._iconUrlFor(className);
+      if (entity?.billboard && url) entity.billboard.image = url;
+    });
+
+    // Update platform billboard
+    if (this.platformEntity?.billboard) {
+      const platUrl = this._iconUrlFor("platform", { isPlatform: true });
+      if (platUrl) this.platformEntity.billboard.image = platUrl;
+    }
+  }
+
+  // ========= Public API (filters & toggles) =========
+
   setClassFilter(allowed) {
     if (!allowed || (allowed.size ?? 0) === 0) {
       this._allowedClasses = null;
@@ -156,13 +260,7 @@ export default class TrackRendering {
     // Apply immediately to existing clutter tracks
     this.tracks.forEach((entity, trackId) => {
       const meta = this.trackMetadata.get(trackId);
-      const classVal = meta?.classification;
-      const className = String(
-        typeof classVal === "number"
-          ? ({0:"clutter",1:"person",2:"vehicle",3:"uav",4:"airplane",5:"bird",6:"helicopter",7:"boat"}[classVal] ?? "clutter")
-          : classVal ?? "clutter"
-      ).toLowerCase();
-
+      const className = classIdToName(meta?.classification ?? "clutter");
       if (className === "clutter" && entity?.label) {
         entity.label.show = !!this.options.showClutterLabels;
       }
@@ -190,7 +288,7 @@ export default class TrackRendering {
 
     if (Array.isArray(message.tracker_pos)) {
       const platformPosition = Cartesian3.fromArray(message.tracker_pos);
-      this._upsertPlatformEntity(platformPosition, message.tracker_id || "platform");
+      this._upsertPlatformEntity(platformPosition);
       this.platformFrame = frame;
     }
     const currentTrackIds = new Set();
@@ -240,48 +338,16 @@ export default class TrackRendering {
       const worldPosition = this._toWorldPosition(positionArray, frame);
       if (!worldPosition) return;
 
-      // --- Map numeric labels to icon names ---
-      const labelToIconLabel = {
-        0: "clutter",
-        1: "person",
-        2: "vehicle",
-        3: "uav",
-        4: "airplane",
-        5: "bird",
-        6: "helicopter",
-        7: "boat",
-      };
-
-      // If `object.label` is numeric, convert to string name
-      let labelName = "clutter";
-      if (typeof object.label === "number") {
-        labelName = labelToIconLabel[object.label] ?? "clutter";
-      } else if (typeof object.label === "string") {
-        labelName = object.label;
-      }
-
-      const label = `${labelName} (${object.id ?? id})`;
-      const iconDescriptor = getTargetIconDescriptor(labelName, { variant: "hostile" });
-
-/*
-
-        const isUAV =
-            (typeof object.label === "number" && object.label === 3) ||
-            String(labelName).toLowerCase() === "uav";
-
-        const label = `${labelName} (${object.id ?? id})`;
-        const iconDescriptor = getTargetIconDescriptor(labelName, {
-            variant: isUAV ? "hostile" : "friendly",
-        });
-*/
+      // Determine class & label
+      const className = classIdToName(object.label ?? "clutter");
+      const label = `${className} (${object.id ?? id})`;
 
         const entity = this._upsertTrackEntity(
         id,
         worldPosition,
         label,
         sampleTime,
-        iconDescriptor,
-        labelName // for size and label toggle
+        className
       );
       if (!entity) return;
 
@@ -293,13 +359,12 @@ export default class TrackRendering {
         this.trackMetadata.set(id, {
             entityId: entity.id,
             label,
-            iconKey: iconDescriptor.key,
-            classification: object.label ?? 0, // number or string
+        classification: object.label ?? 0,
             lastUpdateMs: Date.now(),
         firstSeenMs,
         });
 
-      // Add a small history dot at this position (selected track red, others grey), respecting depth so billboards are on top
+      // History dot (selected track red, others grey), respecting depth so billboards are on top
       this._recordHistory(id, worldPosition, entity.show);
 
       // Apply visibility based on class filter
@@ -329,7 +394,7 @@ export default class TrackRendering {
 
     // Border color logic after pruning
     if (this.tracks.size === 0) {
-      setMapBorder("#00ff00"); // green when no tracks
+      setMapBorder("#00ff00");
     } else {
       const elapsed = nowMs - this.lastNewTrackTime;
       if (elapsed > 2000) setMapBorder("orange");
@@ -357,18 +422,18 @@ export default class TrackRendering {
       if (!this.platformTransform) return null;
       return Matrix4.multiplyByPoint(this.platformTransform, posCartesian, new Cartesian3());
     }
-    return posCartesian; // already world/ECEF
+    return posCartesian;
   }
 
-  _upsertPlatformEntity(position /*, trackerId */) {
+  _upsertPlatformEntity(position) {
     if (!this.platformEntity) {
-      const platformIcon = getPlatformIconDescriptor();
+      const platformIconUrl = this._iconUrlFor("platform", { isPlatform: true });
       this.platformEntity = this.entities.add({
         id: "platform",
         name: "Platform",
         position,
         billboard: {
-          image: platformIcon.url,
+          image: platformIconUrl,
           width: 52,
           height: 52,
           scale: 1,
@@ -387,7 +452,7 @@ export default class TrackRendering {
     } else {
       this.platformEntity.position = position;
       if (this.platformEntity.billboard) {
-        this.platformEntity.billboard.image = getPlatformIconDescriptor().url;
+        this.platformEntity.billboard.image = this._iconUrlFor("platform", { isPlatform: true });
       }
     }
 
@@ -403,10 +468,11 @@ export default class TrackRendering {
   /**
    * Ensures a billboard exists for the given track id and appends the latest sample to its position history.
    */
-  _upsertTrackEntity(trackId, worldPosition, label, sampleTime, iconDescriptor, className) {
+  _upsertTrackEntity(trackId, worldPosition, label, sampleTime, className) {
     const entityId = `track-${trackId}`;
     let entity = this.tracks.get(trackId);
-    const icon = iconDescriptor ?? getTargetIconDescriptor(label);
+
+    const iconUrl = this._iconUrlFor(className);
     const { position: projectedPosition, ground: groundPosition } =
       this._projectTrackPosition(worldPosition);
     const sampledPosition = Cartesian3.clone(projectedPosition ?? worldPosition);
@@ -421,7 +487,7 @@ export default class TrackRendering {
         name: `Track ${trackId}`,
         position: sampledPosition,
         billboard: {
-          image: icon.url,
+          image: iconUrl,
           width: dims.width,
           height: dims.height,
           scale: 1,
@@ -437,7 +503,7 @@ export default class TrackRendering {
           showBackground: true,
           backgroundColor: Color.BLACK.withAlpha(0.6),
           pixelOffset: new Cartesian2(0, dims.pixelOffsetY),
-          show: labelShouldShow, // ← respects clutter toggle
+          show: labelShouldShow,
         },
       });
       this.tracks.set(trackId, entity);
@@ -450,11 +516,11 @@ export default class TrackRendering {
       if (entity.label) {
         entity.label.text = label ?? trackId;
         entity.label.pixelOffset = new Cartesian2(0, dims.pixelOffsetY);
-        entity.label.show = labelShouldShow; // ← update on changes
+        entity.label.show = labelShouldShow;
       }
       if (entity.billboard) {
-        if (icon.url && entity.billboard.image !== icon.url) {
-        entity.billboard.image = icon.url;
+        if (iconUrl && entity.billboard.image !== iconUrl) {
+          entity.billboard.image = iconUrl;
       }
         entity.billboard.width = dims.width;
         entity.billboard.height = dims.height;
@@ -482,9 +548,9 @@ export default class TrackRendering {
       entity.polyline = {
         positions: entity._trackPolylineCallback,
         width: 3,
-        clampToGround: false,                 // 3D space
-        material: baseColor,                  // normal
-        depthFailMaterial: baseColor,         // when occluded
+        clampToGround: false,
+        material: baseColor,
+        depthFailMaterial: baseColor,
       };
       return;
     }
@@ -605,7 +671,8 @@ export default class TrackRendering {
 
       entityId: meta?.entityId ?? `track-${trackId}`,
       label: meta?.label ?? `Track ${trackId}`,
-      iconKey: meta?.iconKey ?? null,
+      // For legacy consumers expecting an iconKey, return the class name.
+      iconKey: classIdToName(meta?.classification ?? "clutter"),
     }));
   }
 
@@ -670,14 +737,7 @@ export default class TrackRendering {
     if (trackId) this._setHistoryVisibility(trackId, show);
   }
 
-  // ---------- Icon sizing helper ----------
-  _getBillboardDimsFor(className) {
-    const base = this.options.trackBillboardSize;
-    const isClutter = String(className).toLowerCase() === "clutter";
-    const scale = isClutter ? this.options.clutterScale : 1.0;
-    const size = Math.max(10, Math.round(base * scale)); // keep reasonable
-    return { width: size, height: size, pixelOffsetY: -(size + 4) };
-  }
+  // ========= History (dots) =========
 
   // ---------- History (dots) helpers ----------
   _recordHistory(trackId, worldPosition, isVisible = true) {
@@ -712,7 +772,8 @@ export default class TrackRendering {
             pixelSize: this.options.historyPointPixelSize,
             color: baseColor.withAlpha(0.9),
             show: !!isVisible,
-      disableDepthTestDistance: 0.0, // respect depth
+      disableDepthTestDistance: 0.0, // so billboards draw on top
+      // heightReference: HeightReference.CLAMP_TO_GROUND,
         });
         p._createdMs = Date.now();
     p._baseColor = baseColor;
@@ -723,7 +784,7 @@ export default class TrackRendering {
         const maxPts = this.options.historyMaxPointsPerTrack;
         while (entry.points.length > maxPts) {
             const old = entry.points.shift();
-            try { this._historyCollection.remove(old); } catch (_) {}
+      try { this._historyCollection.remove(old); } catch {}
         }
     }
 
@@ -761,7 +822,7 @@ export default class TrackRendering {
     const entry = this._historyByTrack.get(trackId);
     if (!entry) return;
     for (const pt of entry.points) {
-      try { this._historyCollection.remove(pt); } catch (_) {}
+      try { this._historyCollection.remove(pt); } catch {}
     }
     this._historyByTrack.delete(trackId);
   }
@@ -883,8 +944,10 @@ export default class TrackRendering {
     const now = Date.now();
     for (const pt of entry.points) {
       pt._baseColor = baseColor;
-      const age = Math.max(0, now - (pt._createdMs ?? now));
-      const t = this.options.historyFadeMs > 0 ? Math.min(1, age / this.options.historyFadeMs) : 0;
+      // immediately update its displayed color to the same age-based alpha
+      const t = this.options.historyFadeMs > 0
+        ? Math.min(1, (now - (pt._createdMs ?? now)) / this.options.historyFadeMs)
+        : 0;
       const alpha = 0.9 * (1 - t);
       pt.color = new Color(baseColor.red, baseColor.green, baseColor.blue, alpha);
     }
@@ -896,5 +959,15 @@ export default class TrackRendering {
       ent.polyline.material = color;
       ent.polyline.depthFailMaterial = color;
     }
+  }
+
+  // ========= Sizing helper =========
+
+  _getBillboardDimsFor(className) {
+    const base = this.options.trackBillboardSize;
+    const isClutter = String(className).toLowerCase() === "clutter";
+    const scale = isClutter ? this.options.clutterScale : 1.0;
+    const size = Math.max(10, Math.round(base * scale));
+    return { width: size, height: size, pixelOffsetY: -(size + 4) };
   }
 }

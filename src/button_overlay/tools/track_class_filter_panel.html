@@ -1,6 +1,11 @@
 <div class="tool-panel track-filter-panel">
   <h2>Track Class Filters</h2>
   <p class="tool-note">Select which track classes to display</p>
+  <div class="mission-set-selector">
+    <label class="mission-set-label" for="mission-set-select">Mission Set</label>
+    <select id="mission-set-select" class="mission-set-select" data-mission-set-select></select>
+    <p class="tool-note mission-set-status">Currently showing <span data-current-mission-set>—</span> icons</p>
+  </div>
   <div class="track-filter-list">
     <label class="track-filter-item">
       <input type="checkbox" data-track-class="0" checked />
