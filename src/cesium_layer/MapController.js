@@ -5,8 +5,6 @@ import {
   Credit,
   Ellipsoid,
   Math as CesiumMath,
-  BoundingSphere,
-  HeadingPitchRange,
   Rectangle,
   SceneMode,
   WebMapTileServiceImageryProvider,
@@ -42,6 +40,7 @@ export default class MapController {
     this.sceneModeButton = this._createSceneModeButton();
     this._updateSceneModeButton();
 
+    this.activatePlatformsButton = this._createActivatePlatformsButton();
     this.jumpPlatformButton = this._createJumpPlatformButton();
 
     if (this.cameraRenderer) {
@@ -203,6 +202,16 @@ export default class MapController {
     return button;
   }
 
+  _createActivatePlatformsButton() {
+    const button = document.createElement("button");
+    button.id = "activatePlatformsButton";
+    button.type = "button";
+    button.textContent = "Activate Platforms";
+    button.addEventListener("click", () => this.activateAllPlatforms());
+    document.body.appendChild(button);
+    return button;
+  }
+
   _createJumpPlatformButton() {
     const button = document.createElement("button");
     button.id = "jumpPlatformButton";
@@ -211,6 +220,18 @@ export default class MapController {
     button.addEventListener("click", () => this.jumpToPlatform());
     document.body.appendChild(button);
     return button;
+  }
+
+  activateAllPlatforms() {
+    if (typeof globalThis.trackRenderer?.activateAllPlatforms === "function") {
+      try {
+        globalThis.trackRenderer.activateAllPlatforms();
+      } catch (error) {
+        console.error("Failed to activate all platforms", error);
+      }
+    } else {
+      console.warn("Track renderer does not expose activateAllPlatforms().");
+    }
   }
 
   jumpToPlatform() {

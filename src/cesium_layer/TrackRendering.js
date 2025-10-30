@@ -251,6 +251,28 @@ export default class TrackRendering {
     });
   }
 
+  activateAllPlatforms() {
+    if (this.platformEntity) {
+      this.platformEntity.show = true;
+    }
+    this.tracks.forEach((entity, trackId) => {
+      const meta = this.trackMetadata.get(trackId);
+      const classification = meta?.classification;
+      const className = classIdToName(classification ?? "clutter");
+      if (className === "platform") {
+        entity.show = true;
+        if (entity.label) entity.label.show = true;
+      }
+    });
+    if (typeof globalThis.activateAllWebsocketConnections === "function") {
+      try {
+        globalThis.activateAllWebsocketConnections();
+      } catch (error) {
+        console.warn("Failed to activate all platforms via websocket", error);
+      }
+    }
+  }
+
   /**
    * Public API: clear filtering (show all)
    */

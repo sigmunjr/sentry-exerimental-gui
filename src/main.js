@@ -133,8 +133,35 @@ globalThis.persistentAppParams = persistentParams;
 const wsUrl = import.meta.env.VITE_WS_URL || "ws://localhost:8765";
 globalThis.defaultWebsocketUrl = wsUrl;
 
+function loadStoredConnectionUrls() {
+  try {
+    const raw = window.localStorage.getItem("sentry.extraConnections");
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((entry) => (typeof entry?.url === "string" ? entry.url : null))
+      .filter((url) => typeof url === "string" && url.length > 0);
+  } catch (error) {
+    console.warn("Failed to load stored connections", error);
+    return [];
+  }
+}
+
+function getCachedConnectionUrls() {
+  const urls = [wsUrl, ...loadStoredConnectionUrls()];
+  const unique = new Set();
+  urls.forEach((url) => {
+    if (typeof url === "string" && url.length > 0) {
+      unique.add(url);
+    }
+  });
+  return Array.from(unique);
+}
+
 let activeWebsocket = null;
 let activeWebsocketCleanup = null;
+const websocketRegistry = new Set();
 
 function dispatchConnectionStatus(connected, url) {
   appEvents.dispatchEvent(new CustomEvent("connection-status", {detail: {connected, url}}));
@@ -168,6 +195,7 @@ function setupWebsocketConnection(url = wsUrl) {
     dispatchTargetSelectorReset(activeWebsocketCleanup.url);
     dispatchConnectionStatus(false, activeWebsocket.url);
     activeWebsocket.close();
+    websocketRegistry.delete(activeWebsocket);
   }
 
   const connection = WebsocketConnection(targetUrl, true, {
@@ -246,6 +274,7 @@ function setupWebsocketConnection(url = wsUrl) {
   globalThis.websocketConnection = connection;
   globalThis.setActiveWebsocketConnection = setupWebsocketConnection;
   globalThis.getActiveWebsocketConnection = () => activeWebsocket;
+  websocketRegistry.add(connection);
   globalThis.activeWebsocketUrl = targetUrl;
 
   try {
@@ -257,5 +286,57 @@ function setupWebsocketConnection(url = wsUrl) {
   return connection;
 }
 setupWebsocketConnection(wsUrl);
+
+globalThis.getAllWebsocketConnections = () => Array.from(websocketRegistry);
+
+globalThis.activateAllWebsocketConnections = async () => {
+  const urls = [globalThis.defaultWebsocketUrl || wsUrl, ...loadStoredConnectionUrls()];
+  const uniqueUrls = Array.from(new Set(urls.filter((url) => typeof url === "string" && url.length > 0)));
+  if (!uniqueUrls.length) return;
+
+  const originalUrl = activeWebsocket?.url;
+
+  const activateUrl = async (url) => {
+    if (!url) return;
+    try {
+      const connection = setupWebsocketConnection(url);
+      await new Promise((resolve) => {
+        let finished = false;
+        const cleanup = () => {
+          if (finished) return;
+          finished = true;
+          try { connectUnsub(); } catch {}
+          try { disconnectUnsub(); } catch {}
+          resolve();
+        };
+
+        const onConnect = () => {
+          setTimeout(cleanup, 200);
+        };
+
+        const connectUnsub = connection.subscribe(onConnect, "connect");
+        const disconnectUnsub = connection.subscribe(cleanup, "disconnect");
+
+        if (connection.socket?.readyState === WebSocket.OPEN) {
+          onConnect();
+        }
+      });
+    } catch (error) {
+      console.warn("Failed to activate connection", url, error);
+    }
+  };
+
+  for (const url of uniqueUrls) {
+    await activateUrl(url);
+  }
+
+  if (originalUrl && originalUrl !== activeWebsocket?.url) {
+    try {
+      setupWebsocketConnection(originalUrl);
+    } catch (error) {
+      console.warn("Failed to restore original websocket connection", error);
+    }
+  }
+};
 
 export {viewer, trackRendering as trackRenderer, appEvents, setupWebsocketConnection, mapController};

@@ -40,9 +40,9 @@ body,
     transform 0.15s ease;
 }
 
+#activatePlatformsButton,
 #jumpPlatformButton {
   position: absolute;
-  top: 94px;
   right: 16px;
   z-index: 200;
   padding: 0.45rem 1.1rem;
@@ -60,11 +60,21 @@ body,
     transform 0.15s ease;
 }
 
+#activatePlatformsButton {
+  top: 94px;
+}
+
+#jumpPlatformButton {
+  top: 134px;
+}
+
+#activatePlatformsButton:hover,
 #jumpPlatformButton:hover {
   background: rgba(0, 153, 255, 0.35);
   border-color: rgba(0, 153, 255, 0.6);
 }
 
+#activatePlatformsButton:active,
 #jumpPlatformButton:active {
   transform: translateY(1px);
 }
