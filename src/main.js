@@ -17,8 +17,9 @@ import targetListIcon from "./assets/toolbar_icons/tracks.svg?raw";
 import systemMonitorIcon from "./assets/toolbar_icons/system_monitor.svg?raw";
 import connectionsIcon from "./assets/toolbar_icons/connections.svg?raw";
 import simulationIcon from "./assets/toolbar_icons/test_simulation.svg?raw";
-import debugFramesIcon from "./assets/toolbar_icons/debug.svg?raw";
+import debugFramesIcon from "./assets/toolbar_icons/debug_frames.svg?raw";
 import targetSelectorIcon from "./assets/toolbar_icons/desktop-svgrepo-com.svg?raw";
+import missionSetIcon from "./assets/toolbar_icons/mission_set.svg?raw";
 import SimulatorRendering from "./cesium_layer/SimulatorRendering.js";
 import TargetSelectorRendering from "./cesium_layer/TargetSelectorRendering.js";
 
@@ -53,8 +54,9 @@ viewer.imageryLayers.add(layer);
 globalThis.cesiumViewer = viewer;
 
 const toolbar = new Toolbar();
-toolbar.register("Target List", targetListIcon, "../button_overlay/tools/target_list.html", "../button_overlay/tools/target_list.js");
-const systemMonitorToolId = toolbar.register("System Monitor", systemMonitorIcon, "../button_overlay/tools/system_monitor.html", "../button_overlay/tools/system_monitor.js");
+const missionSetToolId = toolbar.register("Mission Sets", missionSetIcon, "../button_overlay/tools/mission_set_panel.html", "../button_overlay/tools/mission_set_panel.js");
+const targetListToolId = toolbar.register("Target List", targetListIcon, "../button_overlay/tools/target_list.html", "../button_overlay/tools/target_list.js");
+toolbar.register("System Monitor", systemMonitorIcon, "../button_overlay/tools/system_monitor.html", "../button_overlay/tools/system_monitor.js");
 toolbar.register("Connections", connectionsIcon, "../button_overlay/tools/connections.html", "../button_overlay/tools/connections.js");
 toolbar.register("Simulation Manager", simulationIcon, "../button_overlay/tools/simulation_manager.html", "../button_overlay/tools/simulation_manager.js");
 toolbar.register("Target Selector Manager", targetSelectorIcon, "../button_overlay/tools/target_selector_manager.html", "../button_overlay/tools/target_selector_manager.js");
@@ -73,9 +75,12 @@ toolbar.register(
   "../button_overlay/tools/track_filter_manager.js"  // Changed from track_filter.js
 );
 
-toolbar
-    .activate(systemMonitorToolId)
-    .catch((error) => console.error("Failed to open System Monitor", error));
+await toolbar.activate(targetListToolId);
+const targetListWindow = document.querySelector('.tool-window[data-tool-id="target-list"]');
+if (targetListWindow) {
+  targetListWindow.style.top = "16px";
+  targetListWindow.style.left = "80px";
+}
 
 const inputMapping = new InputMapping(defaultActionMap);
 inputMapping.registerAction("log-track-selection", ({payload}) => {
