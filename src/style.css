@@ -335,6 +335,13 @@ body,
   fill: currentColor;
 }
 
+.target-list-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
 .target-list-icon-caption {
   font-size: 0.65rem;
   text-transform: uppercase;
