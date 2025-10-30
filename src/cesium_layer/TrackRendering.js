@@ -9,6 +9,10 @@ import {
     VerticalOrigin,
   PointPrimitiveCollection,
   HeightReference,
+  PolylineCollection,
+  ArcType,
+  Transforms,
+  Material,
 } from "cesium";
 import {
   DEFAULT_MISSION_SET,
@@ -92,6 +96,8 @@ export default class TrackRendering {
       rangeRingCount: options.rangeRingCount ?? 10,
       rangeRingOutlineWidth: options.rangeRingOutlineWidth ?? 4,
       rangeRingColor: options.rangeRingColor ?? Color.GRAY.withAlpha(0.8),
+      rangeRingSegments: options.rangeRingSegments ?? 128,
+      rangeRingElevation: options.rangeRingElevation ?? 1,
 
       // NEW: toggle for showing clutter labels
       showClutterLabels: options.showClutterLabels ?? false,
@@ -131,7 +137,13 @@ export default class TrackRendering {
 
     // platform-centric rings
     this._platformGround = null;      // Cartesian3 on ellipsoid/terrain under platform
-    this._platformRangeRings = [];    // ring entities centered on platform
+    this._platformRangeRings = [];    // ring polylines centered on platform
+    this._platformRingCollection = this.options.rangeRingsEnabled
+      ? this.viewer.scene.primitives.add(new PolylineCollection())
+      : null;
+    this._platformRingFrameScratch = new Matrix4();
+    this._platformRingLocalScratch = new Cartesian3();
+    this._platformRingWorldScratch = new Cartesian3();
 
     // Keep rings synced with platform even if no tracker_pos arrives this tick
     if (this.viewer?.clock?.onTick?.addEventListener) {
@@ -834,84 +846,181 @@ export default class TrackRendering {
     const globe = scene?.globe;
     const ellipsoid = globe?.ellipsoid;
     if (!ellipsoid || !platformPosition) {
-      this._platformGround = null;
+      if (this._platformGround) {
+        this._platformGround = null;
+        this._refreshPlatformRangeRingPositions();
+      }
       return;
     }
     const carto = ellipsoid.cartesianToCartographic(platformPosition);
     if (!carto) {
-      this._platformGround = null;
+      if (this._platformGround) {
+        this._platformGround = null;
+        this._refreshPlatformRangeRingPositions();
+      }
       return;
     }
-    // place on ellipsoid; clamping is handled by HeightReference
-    this._platformGround = Cartesian3.fromRadians(carto.longitude, carto.latitude, 0);
+    const next = Cartesian3.fromRadians(
+      carto.longitude,
+      carto.latitude,
+      0,
+      ellipsoid,
+      this._platformRingWorldScratch
+    );
+    if (!this._platformGround) {
+      this._platformGround = new Cartesian3();
+      Cartesian3.clone(next, this._platformGround);
+      this._refreshPlatformRangeRingPositions();
+      return;
+    }
+    if (!Cartesian3.equalsEpsilon(this._platformGround, next, 0.01)) {
+      Cartesian3.clone(next, this._platformGround);
+      this._refreshPlatformRangeRingPositions();
+    }
   }
 
   _ensurePlatformRangeRings() {
-    if (!this.options.rangeRingsEnabled) return;
+    if (!this.options.rangeRingsEnabled) {
+      this._removePlatformRangeRings();
+      return;
+    }
 
     const want = Math.max(0, this.options.rangeRingCount | 0);
     const spacing = this.options.rangeRingSpacingMeters;
     const outlineWidth = this.options.rangeRingOutlineWidth;
     const color = this.options.rangeRingColor;
 
-    for (let i = 0; i < want; i++) {
-      const radius = (i + 1) * spacing;
-      if (!this._platformRangeRings[i]) {
-        // Use a dynamic position that follows the platform each tick
-        const posCallback = new CallbackProperty(() => {
-          const pe = this.platformEntity;
-          if (pe?.position) {
-            const time = this.viewer?.clock?.currentTime;
-            const p = typeof pe.position.getValue === "function"
-              ? pe.position.getValue(time)
-              : pe.position;
-            this._updatePlatformGroundFromPosition(p);
-          }
-          // Nudge 1 meter above ellipsoid so outline is always visible even with Terrain.NONE
-          if (this._platformGround) {
-            const g = this._platformGround;
-            return new Cartesian3(g.x, g.y, g.z);
-          }
-          return this.platformEntity?.position ?? undefined;
-        }, false);
-
-        const ring = this.entities.add({
-          position: posCallback,
-          ellipse: {
-            semiMajorAxis: radius,
-            semiMinorAxis: radius,
-            height: 1,                    // draw slightly above ellipsoid
-            material: Color.TRANSPARENT,
-            outline: true,
-            outlineColor: color,
-            outlineWidth,
-            granularity: Math.PI/180 / 4
-          },
-        });
-        this._platformRangeRings[i] = ring;
-      } else {
-        const ring = this._platformRangeRings[i];
-        ring.ellipse.semiMajorAxis = radius;
-        ring.ellipse.semiMinorAxis = radius;
-        ring.ellipse.outlineColor = color;
-        ring.ellipse.outlineWidth = outlineWidth;
-        ring.ellipse.height = 1;
-        ring.show = true;
-      }
+    if (!this._platformRingCollection || this._platformRingCollection.isDestroyed?.()) {
+      this._platformRingCollection = this.viewer.scene.primitives.add(new PolylineCollection());
+      this._platformRangeRings = [];
     }
 
-    // remove extras if count decreased
+    const colorMaterial = (baseColor) =>
+      Material.fromType("Color", { color: Color.clone(baseColor, new Color()) });
+
+    for (let i = this._platformRangeRings.length; i < want; i++) {
+      const material = colorMaterial(color);
+      const polyline = this._platformRingCollection.add({
+        positions: [],
+        width: outlineWidth,
+        material,
+        arcType: ArcType.NONE,
+        show: true,
+      });
+      this._platformRangeRings.push({
+        polyline,
+        material,
+        radius: (i + 1) * spacing,
+        positions: [],
+      });
+    }
+
+    for (let i = 0; i < want; i++) {
+      const entry = this._platformRangeRings[i];
+      const nextRadius = (i + 1) * spacing;
+      entry.radius = nextRadius;
+      if (entry.polyline.width !== outlineWidth) {
+        entry.polyline.width = outlineWidth;
+      }
+      if (entry.material?.uniforms?.color) {
+        Color.clone(color, entry.material.uniforms.color);
+      } else {
+        entry.material = colorMaterial(color);
+        entry.polyline.material = entry.material;
+      }
+      entry.polyline.show = true;
+    }
+
     for (let j = want; j < this._platformRangeRings.length; j++) {
-      try { this.entities.remove(this._platformRangeRings[j]); } catch (_) {}
-  }
+      const entry = this._platformRangeRings[j];
+      if (entry?.polyline && this._platformRingCollection) {
+        try { this._platformRingCollection.remove(entry.polyline); } catch (_) {}
+      }
+      entry.material = null;
+    }
     this._platformRangeRings.length = want;
+
+    this._refreshPlatformRangeRingPositions();
   }
 
   _removePlatformRangeRings() {
-    for (const r of this._platformRangeRings) {
-      try { this.entities.remove(r); } catch (_) {}
+    if (this._platformRangeRings?.length) {
+      for (const entry of this._platformRangeRings) {
+        if (entry?.polyline && this._platformRingCollection) {
+          try { this._platformRingCollection.remove(entry.polyline); } catch (_) {}
+        }
+        entry.material = null;
+      }
+      this._platformRangeRings.length = 0;
     }
-    this._platformRangeRings.length = 0;
+    if (this._platformRingCollection && !this._platformRingCollection.isDestroyed?.()) {
+      try { this.viewer.scene.primitives.remove(this._platformRingCollection); } catch (_) {}
+    }
+    this._platformRingCollection = null;
+  }
+
+  _refreshPlatformRangeRingPositions() {
+    if (!this._platformRangeRings?.length) return;
+    if (!this._platformRingCollection) return;
+
+    if (!this._platformGround) {
+      for (const entry of this._platformRangeRings) {
+        if (entry?.polyline) entry.polyline.show = false;
+      }
+      return;
+    }
+
+    const scene = this.viewer?.scene;
+    const ellipsoid = scene?.globe?.ellipsoid;
+    if (!ellipsoid) return;
+
+    const configuredSegments = Number(this.options.rangeRingSegments);
+    const segments = Math.max(
+      16,
+      Number.isFinite(configuredSegments) && configuredSegments > 0
+        ? Math.floor(configuredSegments)
+        : 128
+    );
+
+    const frame = Transforms.eastNorthUpToFixedFrame(
+      this._platformGround,
+      ellipsoid,
+      this._platformRingFrameScratch
+    );
+
+    const localScratch = this._platformRingLocalScratch;
+    const worldScratch = this._platformRingWorldScratch;
+    const elevation = this.options.rangeRingElevation ?? 1;
+
+    for (const entry of this._platformRangeRings) {
+      if (!entry?.polyline) {
+        continue;
+      }
+
+      const positions = entry.positions ?? [];
+      const requiredLength = segments + 1;
+      if (positions.length < requiredLength) {
+        for (let i = positions.length; i < requiredLength; i++) {
+          positions[i] = new Cartesian3();
+        }
+      }
+
+      for (let i = 0; i <= segments; i++) {
+        const angle = (i / segments) * Math.PI * 2;
+        localScratch.x = Math.cos(angle) * entry.radius;
+        localScratch.y = Math.sin(angle) * entry.radius;
+        localScratch.z = elevation;
+        Matrix4.multiplyByPoint(frame, localScratch, worldScratch);
+        Cartesian3.clone(worldScratch, positions[i]);
+      }
+
+      positions.length = requiredLength;
+
+      entry.positions = positions;
+      entry.polyline.positions = positions;
+      entry.polyline.arcType = ArcType.NONE;
+      entry.polyline.show = true;
+    }
   }
 
   // ---------- Selection highlight ----------

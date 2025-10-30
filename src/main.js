@@ -39,6 +39,7 @@ const viewer = new Viewer("cesiumContainer", {
   msaaSamples: 1
 });
 viewer.resolutionScale = window.devicePixelRatio;
+// viewer.resolutionScale = 1;
 const vm = viewer.baseLayerPicker.viewModel.imageryProviderViewModels.find(vm =>
     vm.name.toLowerCase().includes("stadia") &&
     vm.name.toLowerCase().includes("smooth") &&
