@@ -55,9 +55,13 @@ inputMapping.registerAction("log-track-selection", ({payload}) => {
 
       if (activeWebsocket)
       {
-        activeWebsocket.send(JSON.stringify({type: "SelectTrack",id: track_id}));
+        activeWebsocket.send(JSON.stringify({type: "SelectTrack", id: track_id}));
       }
     }
+  }
+  else
+  {
+    activeWebsocket.send(JSON.stringify({type: "SelectTrack", id: "no-track"}));
   }
 });
 
