@@ -71,7 +71,7 @@ export default class TrackRendering {
       rangeRingsEnabled: options.rangeRingsEnabled ?? true,
       rangeRingSpacingMeters: options.rangeRingSpacingMeters ?? 200,
       rangeRingCount: options.rangeRingCount ?? 10,
-      rangeRingOutlineWidth: options.rangeRingOutlineWidth ?? 2,
+      rangeRingOutlineWidth: options.rangeRingOutlineWidth ?? 4,
       rangeRingColor: options.rangeRingColor ?? Color.GRAY.withAlpha(0.8),
 
       // NEW: toggle for showing clutter labels

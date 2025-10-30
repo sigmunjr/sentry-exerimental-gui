@@ -33,7 +33,12 @@ const viewer = new Viewer("cesiumContainer", {
   vrButton: false,
   timeline: false,
   animation: false,
+  contextOptions: {
+    requestWebgl2: true,
+  },
+  msaaSamples: 1
 });
+viewer.resolutionScale = window.devicePixelRatio;
 
 globalThis.cesiumViewer = viewer;
 
