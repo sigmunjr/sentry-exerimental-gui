@@ -35,7 +35,6 @@ export default class MapController {
     this.stored2DView = null;
 
     this._configureSelectionIndicator();
-    this._applyDefaultImagery(options.imageryProvider);
     this._setInitialView(options.initialView);
 
     this.sceneModeButton = this._createSceneModeButton();
@@ -177,27 +176,6 @@ export default class MapController {
         selectionIndicator.viewModel.position = pos;
       }
     });
-  }
-
-  _applyDefaultImagery(customProvider) {
-    const layers = this.viewer.imageryLayers;
-    if (layers.length > 0) {
-      layers.remove(layers.get(0), true);
-    }
-
-    const provider =
-      customProvider ||
-      new WebMapTileServiceImageryProvider({
-        url: "https://opencache.statkart.no/gatekeeper/gk/gk.open_nib_web_mercator_wmts_v2",
-        layer: "Nibcache_web_mercator_v2",
-        style: "default",
-        format: "image/jpgpng",
-        tileMatrixSetID: "default028mm",
-        maximumLevel: 19,
-        credit: new Credit("© Geovekst / Norge i bilder / Kartverket"),
-      });
-
-    layers.addImageryProvider(provider);
   }
 
   _setInitialView(initialView) {
