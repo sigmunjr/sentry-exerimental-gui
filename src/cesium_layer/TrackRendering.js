@@ -824,6 +824,7 @@ export default class TrackRendering {
             outline: true,
             outlineColor: color,
             outlineWidth,
+            granularity: Math.PI/180 / 4
           },
         });
         this._platformRangeRings[i] = ring;
