@@ -35,11 +35,13 @@ export default class MapController {
     this.stored2DView = null;
 
     this._configureSelectionIndicator();
-    this._applyDefaultImagery(options.imageryProvider);
     this._setInitialView(options.initialView);
 
     this.sceneModeButton = this._createSceneModeButton();
     this._updateSceneModeButton();
+
+    this.activatePlatformsButton = this._createActivatePlatformsButton();
+    this.jumpPlatformButton = this._createJumpPlatformButton();
 
     if (this.cameraRenderer) {
       this.cameraRenderer.setSceneMode("3D");
@@ -179,27 +181,6 @@ export default class MapController {
     });
   }
 
-  _applyDefaultImagery(customProvider) {
-    const layers = this.viewer.imageryLayers;
-    if (layers.length > 0) {
-      layers.remove(layers.get(0), true);
-    }
-
-    const provider =
-      customProvider ||
-      new WebMapTileServiceImageryProvider({
-        url: "https://opencache.statkart.no/gatekeeper/gk/gk.open_nib_web_mercator_wmts_v2",
-        layer: "Nibcache_web_mercator_v2",
-        style: "default",
-        format: "image/jpgpng",
-        tileMatrixSetID: "default028mm",
-        maximumLevel: 19,
-        credit: new Credit("© Geovekst / Norge i bilder / Kartverket"),
-      });
-
-    layers.addImageryProvider(provider);
-  }
-
   _setInitialView(initialView) {
     const defaultView = {
       destination: Cartesian3.fromDegrees(11.048924, 59.975318, 1_000),
@@ -219,6 +200,89 @@ export default class MapController {
     document.body.appendChild(button);
     button.addEventListener("click", () => this.toggleSceneMode());
     return button;
+  }
+
+  _createActivatePlatformsButton() {
+    const button = document.createElement("button");
+    button.id = "activatePlatformsButton";
+    button.type = "button";
+    button.textContent = "Activate Platforms";
+    button.addEventListener("click", () => this.activateAllPlatforms());
+    document.body.appendChild(button);
+    return button;
+  }
+
+  _createJumpPlatformButton() {
+    const button = document.createElement("button");
+    button.id = "jumpPlatformButton";
+    button.type = "button";
+    button.textContent = "Jump to Platform";
+    button.addEventListener("click", () => this.jumpToPlatform());
+    document.body.appendChild(button);
+    return button;
+  }
+
+  activateAllPlatforms() {
+    if (typeof globalThis.trackRenderer?.activateAllPlatforms === "function") {
+      try {
+        globalThis.trackRenderer.activateAllPlatforms();
+      } catch (error) {
+        console.error("Failed to activate all platforms", error);
+      }
+    } else {
+      console.warn("Track renderer does not expose activateAllPlatforms().");
+    }
+  }
+
+  jumpToPlatform() {
+    const renderer = globalThis.trackRenderer;
+    const platformEntity = renderer?.platformEntity;
+    if (!platformEntity) {
+      console.warn("No platform entity available to jump to.");
+      return;
+    }
+
+    const time = this.viewer.clock.currentTime;
+    let positionProperty = platformEntity.position;
+    if (!positionProperty) {
+      console.warn("Platform entity has no position property.");
+      return;
+    }
+
+    const position =
+      typeof positionProperty.getValue === "function"
+        ? positionProperty.getValue(time)
+        : positionProperty;
+    if (!position) {
+      console.warn("Unable to resolve platform position value.");
+      return;
+    }
+
+    const ellipsoid = this.viewer.scene.globe?.ellipsoid || Ellipsoid.WGS84;
+    const cartographic = ellipsoid.cartesianToCartographic(position);
+    if (!cartographic) {
+      console.warn("Unable to derive cartographic position for platform.");
+      return;
+    }
+
+    const height = Math.max(cartographic.height, 50);
+    const offsetHeight = Math.max(height + 500, 600);
+
+    this.viewer.camera.flyTo({
+      destination: Cartesian3.fromRadians(
+        cartographic.longitude,
+        cartographic.latitude,
+        offsetHeight,
+        ellipsoid,
+        new Cartesian3()
+      ),
+      orientation: {
+        heading: 0.0,
+        pitch: CesiumMath.toRadians(-90),
+        roll: 0.0,
+      },
+      duration: 1.5,
+    });
   }
 
   _updateSceneModeButton() {
