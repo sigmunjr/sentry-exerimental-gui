@@ -1,4 +1,4 @@
-import {Cartographic, Math as CesiumMath, ScreenSpaceEventHandler, ScreenSpaceEventType} from "cesium";
+import {Cartographic, Math as CesiumMath, ScreenSpaceEventHandler, ScreenSpaceEventType, CallbackProperty, Color, defined} from "cesium";
 
 function getViewer() {
   return globalThis.cesiumViewer;
@@ -44,9 +44,9 @@ function pickCartographic(viewer, position) {
     cartesian = ray ? scene.globe.pick(ray, scene) : null;
   }
   if (!cartesian) {
-    return null;
+    return [null, null];
   }
-  return Cartographic.fromCartesian(cartesian);
+  return [Cartographic.fromCartesian(cartesian), cartesian];
 }
 
 function toDegrees(cartographic) {
@@ -63,6 +63,9 @@ export default function initTargetSelectorManager(container) {
   const removeAreaBtn = container.querySelector("[data-remove-area]");
   const resetAreaBtn = container.querySelector("[data-reset-area]");
   let areaVertices = null;
+  let activeWorldVertices = null;
+  let activeShape = null; // Shape for showing what is being drawn
+
   let optionalProtectArea = loadProtectArea();
   if (optionalProtectArea) {
     removeAreaBtn.hidden = false;
@@ -165,6 +168,7 @@ export default function initTargetSelectorManager(container) {
     if (!active) {
       if (areaHandler) {
         areaHandler.destroy();
+        activeShape = null;
         areaHandler = null;
       }
     }
@@ -188,17 +192,49 @@ export default function initTargetSelectorManager(container) {
   // points. Then find convex hull and send that to simulator/sentry
 
   function handleAreaLeftClick(event) {
-    const cartographic = pickCartographic(viewer, event.position);
+    const [cartographic, worldPos] = pickCartographic(viewer, event.position);
     if (!cartographic) {
       setStatus("Click did not intersect terrain.");
       return;
     }
     areaVertices.push(toDegrees(cartographic));
+    if (activeWorldVertices.length === 0){
+      activeWorldVertices.push(worldPos);
+      activeWorldVertices.push(worldPos); // Placeholder for current mouse position
+      const dynamicPositions = new CallbackProperty(() => {
+        return activeWorldVertices;
+      }, false);
+
+      activeShape = viewer.entities.add({
+        polyline: {
+          positions: dynamicPositions,
+          clampToGround: true,
+          width: 3,
+          material: Color.YELLOW,
+        },
+      });
+
+    } else {
+      activeWorldVertices.splice(activeWorldVertices.length - 1, 0, worldPos);
+    }
+  }
+
+  function handleMouseMove(event) {
+    if (activeWorldVertices.length < 2) return;
+    if (viewer.scene.pickPositionSupported) {
+      const newPosition = viewer.scene.pickPosition(event.endPosition);
+      if (defined(newPosition)){
+        activeWorldVertices[activeWorldVertices.length - 1] = newPosition;
+      }
+    }
+
   }
 
   function handleAreaRightClick() {
     sendProtectArea();
+    viewer.entities.remove(activeShape);
     areaVertices = null;
+    activeWorldVertices = null;
     setAreaListening(false);
   }
 
@@ -335,8 +371,10 @@ export default function initTargetSelectorManager(container) {
       return;
     }
     areaVertices = []
+    activeWorldVertices = []
     areaHandler = new ScreenSpaceEventHandler(viewer.scene.canvas);
     areaHandler.setInputAction(handleAreaLeftClick, ScreenSpaceEventType.LEFT_CLICK);
+    areaHandler.setInputAction(handleMouseMove, ScreenSpaceEventType.MOUSE_MOVE);
     areaHandler.setInputAction(handleAreaRightClick, ScreenSpaceEventType.RIGHT_CLICK);
     setAreaListening(true);
   }
