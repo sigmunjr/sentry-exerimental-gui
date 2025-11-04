@@ -66,6 +66,7 @@ export default class TrackRendering {
     this._polylinePositionScratch = new Cartesian3();
     this.previousTrackIds = new Set();
     this.lastNewTrackTime = 0;
+    this.prioritized_id = null;
 
     this.options = {
       // visuals
@@ -225,7 +226,14 @@ export default class TrackRendering {
     this.tracks.forEach((entity, trackId) => {
       const meta = this.trackMetadata.get(trackId);
       const className = classIdToName(meta?.classification ?? "clutter");
-      const url = this._iconUrlFor(className);
+      let url;
+      if (this.prioritized_id === trackId) {
+          url = this._iconUrlFor(className+'_firstpri');
+      }
+      else{
+          url = this._iconUrlFor(className);
+      }
+
       if (entity?.billboard && url) entity.billboard.image = url;
     });
 
@@ -318,7 +326,8 @@ export default class TrackRendering {
     const frame = message.frame || "E";
     const seenIds = new Set();
     const sampleTime = this._getSampleTime(message);
-
+    this.prioritized_id = message?.prioritized_id || null
+    console.log("firstpri:", this.prioritized_id);
 
     if (Array.isArray(message.tracker_pos)) {
       const platformPosition = Cartesian3.fromArray(message.tracker_pos);
@@ -506,8 +515,13 @@ export default class TrackRendering {
   _upsertTrackEntity(trackId, worldPosition, label, sampleTime, className) {
     const entityId = `track-${trackId}`;
     let entity = this.tracks.get(trackId);
-
-    const iconUrl = this._iconUrlFor(className);
+    let iconUrl;
+    if (this.prioritized_id === trackId) {
+        iconUrl = this._iconUrlFor(className+'_firstpri');
+    }
+    else {
+        iconUrl = this._iconUrlFor(className);
+    }
     const { position: projectedPosition, ground: groundPosition } =
       this._projectTrackPosition(worldPosition);
     const sampledPosition = Cartesian3.clone(projectedPosition ?? worldPosition);
