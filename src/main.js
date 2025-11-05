@@ -85,6 +85,8 @@ if (targetListWindow) {
 // send selected trackID
 const inputMapping = new InputMapping(defaultActionMap);
 inputMapping.registerAction("log-track-selection", ({payload}) => {
+  /* There are now multiple actions that can be taken for each track such as selecting, clearing, flagging
+   * so don't automatically send to websocket
   if (payload) {
     // eslint-disable-next-line no-console
     console.info("Selected entity", payload?.id ?? payload?.name ?? payload);
@@ -103,6 +105,7 @@ inputMapping.registerAction("log-track-selection", ({payload}) => {
   {
     activeWebsocket.send(JSON.stringify({type: "SelectTrack", id: "no-track"}));
   }
+   */
 });
 
 inputMapping.overrideMapping("cesium-entity-selected", "log-track-selection");
@@ -133,6 +136,7 @@ const persistentParams = {
   initialProtectArea: null, // Used to reset protect area to the initial received
   targetSelectorParams: null,
   initialTargetSelectorParams: null,
+  manuallySelectedTrack: null, // Used to overwrite target selector input
 }; // TODO: Find some cleaner way of storing persistent parameters ? - how is it done for Connections.js?
 globalThis.persistentAppParams = persistentParams;
 

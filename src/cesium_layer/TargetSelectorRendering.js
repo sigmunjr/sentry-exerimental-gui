@@ -38,7 +38,7 @@ export default class TargetSelectorRendering {
     this.currentArea = this.viewer.entities.add({
       polygon: {
         hierarchy: new PolygonHierarchy(positions),
-        material: Color.RED.withAlpha(0.5),
+        material: Color.GREEN.withAlpha(0.5),
         outline: true,
         outlineColor: Color.BLACK,
       },

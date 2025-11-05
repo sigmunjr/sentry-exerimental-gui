@@ -590,6 +590,10 @@ body,
 .simulation-start,
 .simulation-pause,
 .simulation-stop,
+.select-track,
+.reset-sort,
+.clear-track,
+.flag-track,
 .add-protect-area,
 .add-area-cancel,
 .remove-protect-area,
@@ -612,6 +616,10 @@ body,
 .simulation-start:hover,
 .simulation-pause:hover,
 .simulation-stop:hover,
+.select-track:hover,
+.reset-sort:hover,
+.clear-track:hover,
+.flag-track:hover,
 .add-protect-area:hover,
 .add-area-cancel:hover,
 .reset-protect-area:hover,
@@ -629,6 +637,14 @@ body,
 .configure-selection-parameters:disabled {
     cursor: progress;
     opacity: 0.65;
+}
+
+.select-track:disabled,
+.reset-sort:disabled,
+.clear-track:disabled,
+.flag-track:disabled{
+  cursor: not-allowed;
+  opacity: 0.65;
 }
 
 .simulation-status,
