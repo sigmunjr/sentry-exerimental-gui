@@ -466,7 +466,7 @@ export default function initTargetList(container) {
       return;
     }
     const payload = {
-      type: "ClearTrack",
+      type: "NonHostileTrack",
       id: selectedTrackId,
     }
     try {
@@ -483,7 +483,7 @@ export default function initTargetList(container) {
       return;
     }
     const payload = {
-      type: "FlagTrack",
+      type: "HostileTrack",
       id: selectedTrackId,
     }
     try {
