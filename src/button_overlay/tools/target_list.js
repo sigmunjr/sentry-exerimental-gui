@@ -61,11 +61,10 @@ function getOverrideForClass(overrides, className) {
 }
 
 function getIconDescriptorForTrack(track) {
-  const className = normaliseClassName(track?.iconKey) || "clutter";
+  const className = normaliseClassName(track?.className) || "clutter";
   const {missionSet, overrides} = getMissionSetContext();
   const overrideFile = getOverrideForClass(overrides, className);
   const cacheKey = `${missionSet}|${className}|${overrideFile ?? ""}`;
-
   if (ICON_CACHE.has(cacheKey)) {
     return ICON_CACHE.get(cacheKey);
   }
@@ -265,6 +264,7 @@ export default function initTargetList(container) {
     const frag = document.createDocumentFragment();
 
     visibleTracks.forEach((track) => {
+      //console.log(track, "track")
       const li = document.createElement("li");
       li.className = "target-list-row";
 
@@ -278,7 +278,6 @@ export default function initTargetList(container) {
       // Left: icon + caption
       const iconCol = document.createElement("span");
       iconCol.className = "target-list-icon-stack";
-
       const iconDesc = getIconDescriptorForTrack(track);
       const iconHolder = document.createElement("span");
       iconHolder.className = "target-list-icon";
@@ -374,6 +373,7 @@ export default function initTargetList(container) {
       entityId: t.entityId,
       label: t.label,
       iconKey: t.iconKey,
+      className: t.className,
       range: Number.isFinite(t.range) ? t.range : null,
       altitude: Number.isFinite(t.altitude) ? t.altitude : null,
       riskScore: Number.isFinite(t.riskScore) ? t.riskScore : null,

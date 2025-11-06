@@ -417,11 +417,15 @@ export default class TrackRendering {
       const riskScoreValue = Array.isArray(object.risk_score)
           ? Number(object.risk_score[0])
           : Number(object.risk_score ?? prevMeta?.risk_score ?? NaN);
-      console.log("Risk score ", riskScoreValue)
+      //console.log("Risk score ", riskScoreValue)
       seenIds.add(id);
+      if (id === this.prioritized_id){
+        className += '_firstpri'
+      }
       this.trackMetadata.set(id, {
         entityId: entity.id,
         label,
+        className: className,
         classification: object.label ?? 0,
         lastUpdateMs: Date.now(),
         firstSeenMs,
@@ -735,6 +739,7 @@ export default class TrackRendering {
       label: meta?.label ?? `Track ${trackId}`,
       // For legacy consumers expecting an iconKey, return the class name.
       iconKey: classIdToName(meta?.classification ?? "clutter"),
+      className: meta?.className ?? "clutter",
       range: meta?.range ?? null,
       altitude: meta?.altitude ?? null,
     }));
