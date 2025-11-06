@@ -68,6 +68,7 @@ export default class TrackRendering {
 
     // Entities and metadata
     this.tracks = new Map();                 // trackId -> entity
+    this.ecefTracks = new Map();
     this.trackMetadata = new Map();          // trackId -> {entityId, label, iconKey, classification, lastUpdateMs, firstSeenMs}
     this.trackGroundPositions = new Map();   // trackId -> ground Cartesian3
     this.platformEntity = null;
@@ -75,6 +76,7 @@ export default class TrackRendering {
     this.previousTrackIds = new Set();
     this.lastNewTrackTime = 0;
     this.prioritized_id = null;
+    this.staleUpdaterTimer = null;
 
     this.options = {
       // visuals
@@ -86,7 +88,7 @@ export default class TrackRendering {
       platformColor: Color.YELLOW,
 
       // lifetimes / TTL
-      trackTtlMs: options.trackTtlMs ?? 8000, // remove if no update within 8s
+      trackTtlMs: options.trackTtlMs ?? 3000, // remove if no update within 8s
 
       // history (dots)
       historyEnabled: options.historyEnabled ?? true,
@@ -316,6 +318,36 @@ export default class TrackRendering {
     });
   }
 
+  handleECEFTrack(message){
+    const sampleTime = this._getSampleTime(message);
+    const id = message.id ?? message.track_id;
+    const positionArray = message.pos ?? message.position;
+    if (!id || !positionArray) return;
+    let className = "clutter";
+    const label = `${className} (${id})`;
+    const entity = this._upsertECEFTrackEntity(
+          id,
+          positionArray,
+          label,
+          sampleTime,
+          className
+      );
+    if (!entity) return;
+    this.startStaleUpdater();
+  }
+
+  startStaleUpdater() {
+    if (this.staleUpdaterTimer) return;
+    this.staleUpdaterTimer = setInterval(() => {
+      const now = Date.now();
+      const stale = [];
+      this.ecefTracks.forEach((track) => {
+        if (now - track.lastUpdateMs > this.options.trackTtlMs) stale.push(track.id);
+      });
+    stale.forEach((trackId) => this._removeECEFTrack(trackId));
+    }, 250)
+  }
+
   /**
    * Main sync with a `TrackerState` payload.
    */
@@ -527,6 +559,63 @@ export default class TrackRendering {
     this._ensurePlatformRangeRings();
   }
 
+  _upsertECEFTrackEntity(trackId, worldPosition, label, sampleTime, className){
+    const entityId = `track-${trackId}`;
+    let entity = this.ecefTracks.get(trackId);
+    const iconUrl = this._iconUrlFor(className);
+    const {position: projectedPosition, ground: groundPosition} =
+        this._projectTrackPosition(worldPosition);
+    const sampledPosition = Cartesian3.clone(projectedPosition ?? worldPosition);
+    const dims = this._getBillboardDimsFor(className);
+    const labelShouldShow = false;
+    if (!entity) {
+      entity = this.entities.add({
+        id: entityId,
+        name: `Track ${trackId}`,
+        position: sampledPosition,
+        billboard: {
+          image: iconUrl,
+          width: dims.width,
+          height: dims.height,
+          scale: 1,
+          verticalOrigin: VerticalOrigin.BOTTOM,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        },
+        label: {
+          text: label ?? trackId,
+          font: this.options.labelFont,
+          fillColor: Color.WHITE,
+          outlineWidth: 2,
+          outlineColor: Color.BLACK,
+          showBackground: true,
+          backgroundColor: Color.BLACK.withAlpha(0.6),
+          pixelOffset: new Cartesian2(0, dims.pixelOffsetY),
+          show: labelShouldShow,
+        },
+      });
+      this.ecefTracks.set(trackId, entity);
+    } else {
+      if (entity.position && typeof entity.position.addSample === "function") {
+        entity.position.addSample(sampleTime, sampledPosition);
+      } else {
+        entity.position = sampledPosition;
+      }
+      if (entity.label) {
+        entity.label.text = label ?? trackId;
+        entity.label.pixelOffset = new Cartesian2(0, dims.pixelOffsetY);
+        entity.label.show = labelShouldShow;
+      }
+      if (entity.billboard) {
+        if (iconUrl && entity.billboard.image !== iconUrl) {
+          entity.billboard.image = iconUrl;
+        }
+        entity.billboard.width = dims.width;
+        entity.billboard.height = dims.height;
+      }
+    }
+    return entity;
+  }
+
   /**
    * Ensures a billboard exists for the given track id and appends the latest sample to its position history.
    */
@@ -712,6 +801,14 @@ export default class TrackRendering {
     }
     this.trackGroundPositions.delete(trackId);
     if (entity?.polyline) entity.polyline.show = false;
+  }
+
+  _removeECEFTrack(trackId) {
+    const entity = this.ecefTracks.get(trackId);
+    if (entity) {
+      this.entities.remove(entity);
+      this.ecefTracks.delete(trackId);
+    }
   }
 
   _removeTrack(trackId) {

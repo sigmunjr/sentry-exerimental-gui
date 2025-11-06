@@ -225,13 +225,17 @@ function setupWebsocketConnection(url = wsUrl) {
   }, "disconnect"));
 
   unsubscribers.push(connection.subscribe((message) => {
-    const summary = trackRenderer.handleTrackerState(message);
+    const summary = trackRendering.handleTrackerState(message);
     appEvents.dispatchEvent(new CustomEvent("tracker-state", {detail: summary}));
   }, "TrackerState"));
 
   unsubscribers.push(connection.subscribe((message) => {
+    trackRendering.handleECEFTrack(message);
+  }, "ECEFTrack"));
+
+  unsubscribers.push(connection.subscribe((message) => {
     cameraRenderer.handleCameraPose(message, {
-      platformTransform: trackRenderer.platformTransform,
+      platformTransform: trackRendering.platformTransform
     });
   }, "CameraPoseParcel"));
 
