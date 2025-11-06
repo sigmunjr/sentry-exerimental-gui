@@ -183,7 +183,7 @@ export default class MapController {
 
   _setInitialView(initialView) {
     const defaultView = {
-      destination: Cartesian3.fromDegrees(11.048924, 59.975318, 1_000),
+      destination: Cartesian3.fromDegrees(11.411878, 61.176839, 1_000),
       orientation: {
         heading: CesiumMath.toRadians(0.0),
         pitch: CesiumMath.toRadians(-80.0),

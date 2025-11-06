@@ -75,7 +75,6 @@ toolbar.register(
   "../button_overlay/tools/track_filter_manager.js"  // Changed from track_filter.js
 );
 
-await toolbar.activate(targetListToolId);
 const targetListWindow = document.querySelector('.tool-window[data-tool-id="target-list"]');
 if (targetListWindow) {
   targetListWindow.style.top = "16px";
@@ -142,7 +141,7 @@ globalThis.persistentAppParams = persistentParams;
 
 const wsUrl = import.meta.env.VITE_WS_URL || "ws://localhost:8765";
 globalThis.defaultWebsocketUrl = wsUrl;
-
+await toolbar.activate(targetListToolId);
 function loadStoredConnectionUrls() {
   try {
     const raw = window.localStorage.getItem("sentry.extraConnections");

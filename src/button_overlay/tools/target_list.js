@@ -165,6 +165,15 @@ function compareTrackRecords(a, b) {
   return String(a.trackId).localeCompare(String(b.trackId));
 }
 
+function compareByRisk(a,b){
+  const aScore = Number.isFinite(a.riskScore) ? a.riskScore : 0.0;
+  const bScore = Number.isFinite(b.riskScore) ? b.riskScore : 0.0;
+  if (aScore !== bScore){
+    return bScore - aScore;
+  }
+  return compareTrackRecords(a, b);
+}
+
 export default function initTargetList(container) {
   const selectTrackBtn = container.querySelector("[data-select-track]");
   const resetSortBtn = container.querySelector("[data-reset-sort]");
@@ -298,22 +307,13 @@ export default function initTargetList(container) {
 
       const telemetryCol = document.createElement("span");
       telemetryCol.className = "target-list-telemetry";
-
       const rangeValue = Number.isFinite(track.range) ? track.range : null;
-      const altitudeValue = Number.isFinite(track.altitude) ? track.altitude : null;
-
       const rangeEl = document.createElement("span");
       rangeEl.className = "target-list-telemetry-item";
       rangeEl.textContent = rangeValue !== null ? `Range: ${Math.round(rangeValue)} m` : "Range: —";
       rangeEl.title = "Range";
 
-      const altitudeEl = document.createElement("span");
-      altitudeEl.className = "target-list-telemetry-item";
-      altitudeEl.textContent = altitudeValue !== null ? `Altitude: ${Math.round(altitudeValue)} m` : "Altitude: —";
-      altitudeEl.title = "Altitude";
-
       telemetryCol.appendChild(rangeEl);
-      telemetryCol.appendChild(altitudeEl);
 
       // Right: Lifetime (age since first seen)
       const ageCol = document.createElement("span");
@@ -376,8 +376,9 @@ export default function initTargetList(container) {
       iconKey: t.iconKey,
       range: Number.isFinite(t.range) ? t.range : null,
       altitude: Number.isFinite(t.altitude) ? t.altitude : null,
+      riskScore: Number.isFinite(t.riskScore) ? t.riskScore : null,
     }));
-    mappedTracks.sort(compareTrackRecords);
+    mappedTracks.sort(compareByRisk);
     if (tracksEqual(mappedTracks)) {
       return; // structure unchanged; ages will still tick via timer
     }
@@ -415,7 +416,6 @@ export default function initTargetList(container) {
     }
   }
 
-  // TODO: Update button states below correctly
   function handleSelectTrack(event) {
     if (selectTrackBtn.disabled) {
       return;
