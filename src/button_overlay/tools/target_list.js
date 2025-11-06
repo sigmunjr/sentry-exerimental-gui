@@ -164,10 +164,10 @@ function compareTrackRecords(a, b) {
   return String(a.trackId).localeCompare(String(b.trackId));
 }
 
-function compareByRisk(a,b){
+function compareByRisk(a, b) {
   const aScore = Number.isFinite(a.riskScore) ? a.riskScore : 0.0;
   const bScore = Number.isFinite(b.riskScore) ? b.riskScore : 0.0;
-  if (aScore !== bScore){
+  if (aScore !== bScore) {
     return bScore - aScore;
   }
   return compareTrackRecords(a, b);
@@ -215,6 +215,7 @@ export default function initTargetList(container) {
   };
 
   let ageTimer = null;
+  let rangeTimer = null;
 
   function tracksEqual(nextTracks) {
     if (state.tracks.length !== nextTracks.length) return false;
@@ -222,6 +223,7 @@ export default function initTargetList(container) {
       const a = state.tracks[i];
       const b = nextTracks[i];
       if (!a || !b) return false;
+      a.range = b.range;
       if (a.trackId !== b.trackId || a.entityId !== b.entityId || a.label !== b.label || a.iconKey !== b.iconKey) {
         return false;
       }
@@ -336,6 +338,30 @@ export default function initTargetList(container) {
 
     listEl.appendChild(frag);
     startAgeUpdater();
+    startRangeUpdater();
+  }
+
+  function getRange(id) {
+    for (let track of state.tracks) {
+      if (id === track.trackId) {
+        return track?.range ?? null;
+      }
+    }
+  }
+
+  function startRangeUpdater() {
+    if (rangeTimer) return;
+    rangeTimer = setInterval(() => {
+      listEl.querySelectorAll(".target-list-item").forEach((item) => {
+        const trackId = item.dataset.trackId;
+        const rangeEl = item.querySelector(".target-list-telemetry-item");
+        if (!rangeEl) return;
+        const rangeValue = getRange(trackId);
+        if (rangeValue) {
+          rangeEl.textContent = `Range: ${Math.round(rangeValue)} m`;
+        }
+      });
+    }, 250);
   }
 
   function startAgeUpdater() {
@@ -363,6 +389,13 @@ export default function initTargetList(container) {
     if (ageTimer) {
       clearInterval(ageTimer);
       ageTimer = null;
+    }
+  }
+
+  function stopRangeUpdater() {
+    if (rangeTimer) {
+      clearInterval(rangeTimer);
+      rangeTimer = null;
     }
   }
 
@@ -396,7 +429,7 @@ export default function initTargetList(container) {
     let noTrackIdSelected = true;
     listEl.querySelectorAll(".target-list-item").forEach((item) => {
       if (item.dataset.entityId === selectedId) {
-        selectedTrackId = selectedId.replace('track-','');
+        selectedTrackId = selectedId.replace('track-', '');
         item.classList.add("selected");
         noTrackIdSelected = false;
         selectTrackBtn.disabled = false;
@@ -420,11 +453,9 @@ export default function initTargetList(container) {
     if (selectTrackBtn.disabled) {
       return;
     }
-    //console.log(selectedTrackId, "selected track ID")
     if (selectedTrackId) {
       const websocket = getWebsocket();
       if (!websocket) {
-        console.log("handleSelectTrack: No websocket connection available.");
         return;
       }
       const payload = {
@@ -571,9 +602,10 @@ export default function initTargetList(container) {
     selectionListener.addEventListener(handleSelectionChanged);
   }
 
-  // Cleanup
+// Cleanup
   return () => {
     stopAgeUpdater();
+    stopRangeUpdater();
     selectTrackBtn.removeEventListener("click", handleSelectTrack);
     resetSortBtn.removeEventListener("click", handleResetSort);
     clearTrackBtn.removeEventListener("click", handleClearTrack);
