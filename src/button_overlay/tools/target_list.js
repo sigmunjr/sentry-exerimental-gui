@@ -13,7 +13,7 @@ function getWebsocket() {
   return globalThis.websocketConnection;
 }
 
-function loadManuallySelectedTrack(){
+function loadManuallySelectedTrack() {
   if (!globalThis.persistentAppParams.manuallySelectedTrack) {
     return null;
   }
@@ -180,12 +180,11 @@ export default function initTargetList(container) {
   // TODO: Update status message and buttons if there is an id already being tracked
   let selectedTrackId = null;
   let manuallySelectedTrack = loadManuallySelectedTrack()
-  if (manuallySelectedTrack){
+  if (manuallySelectedTrack) {
     manualTrackEl.textContent = "Manually selected " + manuallySelectedTrack;
     resetSortBtn.disabled = false;
-  }
-  else {
-      resetSortBtn.disabled = true;
+  } else {
+    resetSortBtn.disabled = true;
   }
 
   if (!manualTrackEl || !selectTrackBtn || !resetSortBtn || !clearTrackBtn || !flagTrackBtn || !listEl || !emptyEl) {
@@ -395,16 +394,17 @@ export default function initTargetList(container) {
     const selectedId = entity?.id;
     let noTrackIdSelected = true;
     listEl.querySelectorAll(".target-list-item").forEach((item) => {
-      if (item.dataset.entityId === selectedId){
+      if (item.dataset.entityId === selectedId) {
+        selectedTrackId = selectedId.replace('track-','');
         item.classList.add("selected");
         noTrackIdSelected = false;
         selectTrackBtn.disabled = false;
         clearTrackBtn.disabled = false;
         flagTrackBtn.disabled = false;
-      }
-      else item.classList.remove("selected");
+      } else item.classList.remove("selected");
     });
-    if (noTrackIdSelected){
+    if (noTrackIdSelected) {
+      selectedTrackId = null;
       selectTrackBtn.disabled = true;
       clearTrackBtn.disabled = true;
       flagTrackBtn.disabled = true;
@@ -417,6 +417,10 @@ export default function initTargetList(container) {
 
   // TODO: Update button states below correctly
   function handleSelectTrack(event) {
+    if (selectTrackBtn.disabled) {
+      return;
+    }
+    //console.log(selectedTrackId, "selected track ID")
     if (selectedTrackId) {
       const websocket = getWebsocket();
       if (!websocket) {
@@ -440,6 +444,9 @@ export default function initTargetList(container) {
   }
 
   function handleResetSort(event) {
+    if (resetSortBtn.disabled) {
+      return;
+    }
     const websocket = getWebsocket();
     if (!websocket) {
       console.log("handleResetSort: No websocket connection available");
@@ -460,6 +467,10 @@ export default function initTargetList(container) {
   }
 
   function handleClearTrack(event) {
+    if (clearTrackBtn.disabled || !selectedTrackId) {
+      return;
+    }
+    //console.log(selectedTrackId, "Cleared track")
     const websocket = getWebsocket();
     if (!websocket) {
       console.log("handleClearTrack: No websocket connection available");
@@ -477,6 +488,10 @@ export default function initTargetList(container) {
   }
 
   function handleFlagTrack(event) {
+    if (flagTrackBtn.disabled || !selectedTrackId) {
+      return;
+    }
+    //console.log(selectedTrackId, "Flagged track")
     const websocket = getWebsocket();
     if (!websocket) {
       console.log("handleClearTrack: No websocket connection available");
@@ -503,7 +518,7 @@ export default function initTargetList(container) {
     }
     const entityId = item.dataset.entityId;
     const trackId = item.dataset.trackId;
-    if (!entityId || !viewer || !viewer.entities) {
+    if (!entityId || !viewer || !viewer.entities || !trackId) {
       selectTrackBtn.disabled = true;
       clearTrackBtn.disabled = true;
       flagTrackBtn.disabled = true;

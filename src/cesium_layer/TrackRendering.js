@@ -327,7 +327,7 @@ export default class TrackRendering {
     const seenIds = new Set();
     const sampleTime = this._getSampleTime(message);
     this.prioritized_id = message?.prioritized_id || null
-    console.log("firstpri:", this.prioritized_id);
+    //console.log("firstpri:", this.prioritized_id);
 
     if (Array.isArray(message.tracker_pos)) {
       const platformPosition = Cartesian3.fromArray(message.tracker_pos);
@@ -380,9 +380,12 @@ export default class TrackRendering {
       // Convert to world position (already in ECEF)
       const worldPosition = this._toWorldPosition(positionArray, frame);
       if (!worldPosition) return;
-
+      //console.log(object.affiliation, "affiliation")
       // Determine class & label
-      const className = classIdToName(object.label ?? "clutter");
+      let className = classIdToName(object.label ?? "clutter");
+      if (object?.affiliation === 1){
+        className += '_friendly'
+      }
       const label = `${className} (${object.id ?? id})`;
 
         const entity = this._upsertTrackEntity(
@@ -605,8 +608,8 @@ export default class TrackRendering {
     }
     entity.polyline.positions = entity._trackPolylineCallback;
     entity.polyline.width = 3;
-    entity.polyline.material = baseColor;
-    entity.polyline.depthFailMaterial = baseColor;
+    entity.polyline.material = Color.WHITE.withAlpha(0.8) // baseColor;
+    entity.polyline.depthFailMaterial = Color.WHITE.withAlpha(0.8) // baseColor;
   }
 
   _getTrackPolylinePositions(trackId, entity, time, result) {
