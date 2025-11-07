@@ -187,6 +187,7 @@ export default function initTargetList(container) {
   //      Prioritized id has to be global and loaded here when opened.
   // TODO: Update status message and buttons if there is an id already being tracked
   let selectedTrackId = null;
+  let timeEntitySelected = null;
   let manuallySelectedTrack = loadManuallySelectedTrack()
   if (manuallySelectedTrack) {
     manualTrackEl.textContent = "Manually selected " + manuallySelectedTrack;
@@ -604,13 +605,13 @@ export default function initTargetList(container) {
       clearTrackBtn.disabled = false;
       flagTrackBtn.disabled = false;
 
-      if (viewer.selectedEntity === entity && viewer.trackedEntity === entity) {
-        viewer.trackedEntity = null;
-      } else if (viewer.selectedEntity === entity) {
+      const now = Date.now();
+      if (viewer.selectedEntity === entity && timeEntitySelected && now - timeEntitySelected < 500){
         viewer.trackedEntity = entity;
-      } else {
+      } else if (viewer.selectedEntity !== entity){
         viewer.selectedEntity = entity;
       }
+      timeEntitySelected = now;
     } else {
       selectTrackBtn.disabled = true;
       clearTrackBtn.disabled = true;
