@@ -30,7 +30,7 @@ import TargetSelectorRendering from "./cesium_layer/TargetSelectorRendering.js";
 // Create the Cesium Viewer. This is the core map widget that renders the globe and entities.
 const viewer = new Viewer("cesiumContainer", {
   terrain: Terrain.NONE,
-  baseLayerPicker: true,
+  imageryProvider: new IonImageryProvider({assetId: 3}),
   vrButton: false,
   timeline: false,
   animation: false,
