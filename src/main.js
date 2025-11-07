@@ -47,26 +47,26 @@ viewer.resolutionScale = window.devicePixelRatio;
 globalThis.cesiumViewer = viewer;
 
 const toolbar = new Toolbar();
-const missionSetToolId = toolbar.register("Mission Sets", missionSetIcon, "../button_overlay/tools/mission_set_panel.html", "../button_overlay/tools/mission_set_panel.js");
+// const missionSetToolId = toolbar.register("Mission Sets", missionSetIcon, "../button_overlay/tools/mission_set_panel.html", "../button_overlay/tools/mission_set_panel.js");
 const targetListToolId = toolbar.register("Target List", targetListIcon, "../button_overlay/tools/target_list.html", "../button_overlay/tools/target_list.js");
-toolbar.register("System Monitor", systemMonitorIcon, "../button_overlay/tools/system_monitor.html", "../button_overlay/tools/system_monitor.js");
+// toolbar.register("System Monitor", systemMonitorIcon, "../button_overlay/tools/system_monitor.html", "../button_overlay/tools/system_monitor.js");
 toolbar.register("Connections", connectionsIcon, "../button_overlay/tools/connections.html", "../button_overlay/tools/connections.js");
-toolbar.register("Simulation Manager", simulationIcon, "../button_overlay/tools/simulation_manager.html", "../button_overlay/tools/simulation_manager.js");
-toolbar.register("Target Selector Manager", targetSelectorIcon, "../button_overlay/tools/target_selector_manager.html", "../button_overlay/tools/target_selector_manager.js");
-toolbar.register(
-    "Debug Frames",
-    debugFramesIcon,
-    "../button_overlay/tools/debug_frames.html",
-    "../button_overlay/tools/debug_frames.js"
-);
+// toolbar.register("Simulation Manager", simulationIcon, "../button_overlay/tools/simulation_manager.html", "../button_overlay/tools/simulation_manager.js");
+// toolbar.register("Target Selector Manager", targetSelectorIcon, "../button_overlay/tools/target_selector_manager.html", "../button_overlay/tools/target_selector_manager.js");
+// toolbar.register(
+//     "Debug Frames",
+//     debugFramesIcon,
+//     "../button_overlay/tools/debug_frames.html",
+//     "../button_overlay/tools/debug_frames.js"
+// );
 
 // Change this line to use the correct filename
-toolbar.register(
-  "Track Filters",
-  filterIcon,
-  "../button_overlay/tools/track_class_filter_panel.html",
-  "../button_overlay/tools/track_filter_manager.js"  // Changed from track_filter.js
-);
+// toolbar.register(
+//   "Track Filters",
+//   filterIcon,
+//   "../button_overlay/tools/track_class_filter_panel.html",
+//   "../button_overlay/tools/track_filter_manager.js"  // Changed from track_filter.js
+// );
 
 const targetListWindow = document.querySelector('.tool-window[data-tool-id="target-list"]');
 if (targetListWindow) {
