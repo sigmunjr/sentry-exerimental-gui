@@ -112,6 +112,7 @@ export default class MapController {
     });
 
     compass.addEventListener("click", () => {
+      this.viewer.trackedEntity = null;
       this.viewer.camera.flyTo({
         destination: this.viewer.camera.position,
         orientation: {
@@ -140,6 +141,7 @@ export default class MapController {
   }
 
   jumpToPlatform() {
+    this.viewer.trackedEntity = null;
     const renderer = globalThis.trackRenderer;
     const platformEntity = renderer?.platformEntity;
     if (!platformEntity) {
