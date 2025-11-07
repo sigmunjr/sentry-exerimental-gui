@@ -119,13 +119,13 @@ export default class MapController {
           pitch: this.viewer.camera.pitch, //-CesiumMath.PI_OVER_TWO,
           roll: 0
         },
-        duration: 1.5,
+        duration: 1.0,
       });
 
       // Fade out
       setTimeout(() => {
         compass.classList.add("fade-out");
-      }, 1800)
+      }, 1300)
     });
 
     let lastHeading = this.viewer.camera.heading;
