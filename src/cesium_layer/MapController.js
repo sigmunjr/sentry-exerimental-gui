@@ -34,6 +34,7 @@ export default class MapController {
     this._setInitialView(options.initialView);
 
     this.jumpPlatformButton = this._createJumpPlatformButton();
+    this.compass = this._createCompass();
 
     if (this.cameraRenderer) {
       this.cameraRenderer.setSceneMode("3D");
@@ -80,6 +81,62 @@ export default class MapController {
     button.addEventListener("click", () => this.jumpToPlatform());
     document.body.appendChild(button);
     return button;
+  }
+
+  _createCompass(){
+    const compass = document.createElement("div");
+    compass.id = "compass";
+    const diamond = document.createElement("div");
+    diamond.id = "compass-diamond";
+    const north = document.createElement("div");
+    north.className = "half north";
+    const south = document.createElement("div");
+    south.className = "half south";
+
+    diamond.appendChild(north);
+    diamond.appendChild(south);
+    compass.appendChild(diamond);
+    document.body.appendChild(compass);
+
+    let lastHeadingDeg = 0;
+
+    compass.classList.add("fade-out");
+    this.viewer.scene.postRender.addEventListener(() => {
+      const heading = this.viewer.camera.heading;
+      const degrees = CesiumMath.toDegrees(heading);
+      let diff = degrees - lastHeadingDeg;
+      if (diff > 180) diff -= 360;
+      if (diff < -180) diff += 360;
+      lastHeadingDeg += diff;
+      diamond.style.transform = `rotate(${-lastHeadingDeg}deg)`; // keep red tip north
+    });
+
+    compass.addEventListener("click", () => {
+      this.viewer.camera.flyTo({
+        destination: this.viewer.camera.position,
+        orientation: {
+          heading: CesiumMath.toRadians(0.),
+          pitch: -CesiumMath.PI_OVER_TWO,
+          roll: 0
+        },
+        duration: 1.5,
+      });
+
+      // Fade out
+      setTimeout(() => {
+        compass.classList.add("fade-out");
+      }, 1800)
+    });
+
+    let lastHeading = this.viewer.camera.heading;
+    this.viewer.scene.postRender.addEventListener(() => {
+      const currentHeading = this.viewer.camera.heading;
+      if (Math.abs(currentHeading - lastHeading) > CesiumMath.toRadians(1)) {
+        compass.classList.remove("fade-out");
+      }
+      lastHeading = currentHeading;
+    });
+    return compass;
   }
 
   jumpToPlatform() {
