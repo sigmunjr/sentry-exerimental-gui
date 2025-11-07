@@ -443,6 +443,9 @@ export default class TrackRendering {
       const rangeValue = Array.isArray(object.range)
           ? Number(object.range[0])
           : Number(object.range ?? prevMeta?.range ?? NaN);
+      const velocityValue = Array.isArray(object.velocity)
+          ? Number(object.velocity[0])
+          : Number(object.velocity ?? prevMeta?.velocity ?? NaN);
       const altitudeValue = Array.isArray(object.altitude)
           ? Number(object.altitude[0])
           : Number(object.altitude ?? prevMeta?.altitude ?? NaN);
@@ -462,6 +465,7 @@ export default class TrackRendering {
         lastUpdateMs: Date.now(),
         firstSeenMs,
         range: Number.isFinite(rangeValue) ? rangeValue : null,
+        velocity: Number.isFinite(velocityValue) ? velocityValue : null,
         altitude: Number.isFinite(altitudeValue) ? altitudeValue : null,
         riskScore: Number.isFinite(riskScoreValue) ? riskScoreValue : null,
       });
@@ -838,6 +842,7 @@ export default class TrackRendering {
       iconKey: classIdToName(meta?.classification ?? "clutter"),
       className: meta?.className ?? "clutter",
       range: meta?.range ?? null,
+      velocity: meta?.velocity ?? null,
       altitude: meta?.altitude ?? null,
     }));
   }

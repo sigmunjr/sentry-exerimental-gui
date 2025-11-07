@@ -215,7 +215,7 @@ export default function initTargetList(container) {
   };
 
   let ageTimer = null;
-  let rangeTimer = null;
+  let rangeAndVelTimer = null;
 
   function tracksEqual(nextTracks) {
     if (state.tracks.length !== nextTracks.length) return false;
@@ -227,6 +227,7 @@ export default function initTargetList(container) {
         return false;
       }
       a.range = b.range;
+      a.velocity = b.velocity;
     }
     return true;
   }
@@ -308,13 +309,21 @@ export default function initTargetList(container) {
 
       const telemetryCol = document.createElement("span");
       telemetryCol.className = "target-list-telemetry";
+
       const rangeValue = Number.isFinite(track.range) ? track.range : null;
       const rangeEl = document.createElement("span");
-      rangeEl.className = "target-list-telemetry-item";
+      rangeEl.className = "target-list-range-item";
       rangeEl.textContent = rangeValue !== null ? `Range: ${Math.round(rangeValue)} m` : "Range: —";
       rangeEl.title = "Range";
 
+      const velocityValue = Number.isFinite(track.velocity) ? track.velocity : null;
+      const velocityEl = document.createElement("span");
+      velocityEl.className = "target-list-vel-item";
+      velocityEl.textContent = velocityValue !== null ? `Velocity: ${Math.round(velocityValue*10)/10} m/s` : "Velocity: —";
+      velocityEl.title = "Velocity";
+
       telemetryCol.appendChild(rangeEl);
+      telemetryCol.appendChild(velocityEl);
 
       // Right: Lifetime (age since first seen)
       const ageCol = document.createElement("span");
@@ -338,7 +347,7 @@ export default function initTargetList(container) {
 
     listEl.appendChild(frag);
     startAgeUpdater();
-    startRangeUpdater();
+    startRangeAndVelUpdater();
   }
 
   function getRange(id) {
@@ -349,19 +358,32 @@ export default function initTargetList(container) {
     }
   }
 
-  function startRangeUpdater() {
-    if (rangeTimer) return;
-    rangeTimer = setInterval(() => {
+  function getVelocity(id) {
+    for (let track of state.tracks) {
+      if (id === track.trackId) {
+        return track?.velocity ?? null;
+      }
+    }
+  }
+
+  function startRangeAndVelUpdater() {
+    if (rangeAndVelTimer) return;
+    rangeAndVelTimer = setInterval(() => {
       listEl.querySelectorAll(".target-list-item").forEach((item) => {
         const trackId = item.dataset.trackId;
-        const rangeEl = item.querySelector(".target-list-telemetry-item");
-        if (!rangeEl) return;
+        const rangeEl = item.querySelector(".target-list-range-item");
+        const velocityEl = item.querySelector(".target-list-vel-item")
+        if (!rangeEl || !velocityEl) return;
         const rangeValue = getRange(trackId);
+        const velocityValue = getVelocity(trackId);
         if (rangeValue) {
           rangeEl.textContent = `Range: ${Math.round(rangeValue)} m`;
         }
+        if (velocityValue) {
+          velocityEl.textContent = `Velocity: ${Math.round(velocityValue*10)/10} m/s`;
+        }
       });
-    }, 250);
+    }, 150);
   }
 
   function startAgeUpdater() {
@@ -392,10 +414,10 @@ export default function initTargetList(container) {
     }
   }
 
-  function stopRangeUpdater() {
-    if (rangeTimer) {
-      clearInterval(rangeTimer);
-      rangeTimer = null;
+  function stopRangeAngVelUpdater() {
+    if (rangeAndVelTimer) {
+      clearInterval(rangeAndVelTimer);
+      rangeAndVelTimer = null;
     }
   }
 
@@ -408,6 +430,7 @@ export default function initTargetList(container) {
       iconKey: t.iconKey,
       className: t.className,
       range: Number.isFinite(t.range) ? t.range : null,
+      velocity: Number.isFinite(t.velocity) ? t.velocity : null,
       altitude: Number.isFinite(t.altitude) ? t.altitude : null,
       riskScore: Number.isFinite(t.riskScore) ? t.riskScore : null,
     }));
@@ -623,7 +646,7 @@ export default function initTargetList(container) {
 // Cleanup
   return () => {
     stopAgeUpdater();
-    stopRangeUpdater();
+    stopRangeAngVelUpdater();
     selectTrackBtn.removeEventListener("click", handleSelectTrack);
     resetSortBtn.removeEventListener("click", handleResetSort);
     clearTrackBtn.removeEventListener("click", handleClearTrack);

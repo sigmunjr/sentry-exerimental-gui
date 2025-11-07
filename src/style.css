@@ -423,7 +423,8 @@ body,
   min-width: 5.5rem;
 }
 
-.target-list-telemetry-item {
+.target-list-range-item,
+.target-list-vel-item {
   display: block;
 }
 
