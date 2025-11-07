@@ -116,7 +116,7 @@ export default class MapController {
         destination: this.viewer.camera.position,
         orientation: {
           heading: CesiumMath.toRadians(0.),
-          pitch: -CesiumMath.PI_OVER_TWO,
+          pitch: this.viewer.camera.pitch, //-CesiumMath.PI_OVER_TWO,
           roll: 0
         },
         duration: 1.5,

@@ -3,6 +3,7 @@
 // Støttet klasseliste (navnene må samsvare med filene i mission_set)
 export const CLASS_FILE_BASENAMES = {
     clutter: "clutter.svg",
+    clutter_firstpri: "clutter_firstpri.svg",
     person: "person.svg",
     vehicle: "vehicle.svg",
     vehicle_friendly: "vehicle_friendly.svg",
