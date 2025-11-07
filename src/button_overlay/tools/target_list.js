@@ -223,10 +223,10 @@ export default function initTargetList(container) {
       const a = state.tracks[i];
       const b = nextTracks[i];
       if (!a || !b) return false;
-      a.range = b.range;
       if (a.trackId !== b.trackId || a.entityId !== b.entityId || a.label !== b.label || a.iconKey !== b.iconKey) {
         return false;
       }
+      a.range = b.range;
     }
     return true;
   }
@@ -416,7 +416,25 @@ export default function initTargetList(container) {
       return; // structure unchanged; ages will still tick via timer
     }
     state.tracks = mappedTracks;
+    if (selectedTrackIsDead()){
+      manuallySelectedTrack = null;
+      globalThis.persistentAppParams.manuallySelectedTrack = null;
+      manualTrackEl.textContent = "Automatically sorting tracks";
+      resetSortBtn.diabled = true;
+    }
     render();
+  }
+
+  function selectedTrackIsDead(){
+    if (manuallySelectedTrack){
+      for (let track of state.tracks){
+        if (track.id === manuallySelectedTrack){
+          return false;
+        }
+      }
+      return true;
+    }
+    return false;
   }
 
   function handleMissionSetChanged() {
