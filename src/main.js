@@ -1,4 +1,4 @@
-import {Terrain, Viewer, ImageryLayer} from "cesium";
+import {Terrain, Viewer, IonImageryProvider} from "cesium";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import "./style.css";
 
@@ -41,16 +41,6 @@ const viewer = new Viewer("cesiumContainer", {
 });
 viewer.resolutionScale = window.devicePixelRatio;
 // viewer.resolutionScale = 1;
-const vm = viewer.baseLayerPicker.viewModel.imageryProviderViewModels.find(vm =>
-    vm.name.toLowerCase().includes("stadia") &&
-    vm.name.toLowerCase().includes("smooth") &&
-    vm.name.toLowerCase().includes("dark")
-);
-
-const layer = await ImageryLayer.fromProviderAsync(vm.creationCommand());
-viewer.imageryLayers.removeAll();
-viewer.imageryLayers.add(layer);
-
 globalThis.cesiumViewer = viewer;
 
 const toolbar = new Toolbar();
