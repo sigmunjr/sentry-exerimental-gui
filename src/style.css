@@ -1054,3 +1054,7 @@ body,
 .tool-window:hover::after {
   color: rgba(255, 255, 255, 0.9);
 }
+
+button[title="Target Selector Manager"] .toolbar-icon svg {
+  filter: invert(1);
+}
