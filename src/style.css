@@ -860,6 +860,79 @@ body,
   min-width: 250px;
 }
 
+.interception-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.interception-toggle-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.interception-toggle {
+  flex: 1 1 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(24, 24, 24, 0.85);
+  color: #f0f0f0;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 500;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.1s ease;
+}
+
+.interception-toggle--target.is-active {
+  background: rgba(220, 53, 69, 0.4); /* red */
+  border-color: rgba(220, 53, 69, 0.9);
+}
+
+.interception-toggle--interceptor.is-active {
+  background: rgba(0, 123, 255, 0.4); /* blue */
+  border-color: rgba(0, 123, 255, 0.9);
+}
+
+.interception-toggle:focus-visible {
+  outline: 2px solid rgba(0, 153, 255, 0.9);
+  outline-offset: 2px;
+}
+
+.interception-status {
+  margin: 0;
+  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.interception-status-light {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  background: transparent;
+}
+
+.interception-status-light.is-off {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.interception-status-light.is-target {
+  background: rgba(220, 53, 69, 0.9); /* red */
+  border-color: rgba(220, 53, 69, 0.95);
+}
+
+.interception-status-light.is-interceptor {
+  background: rgba(0, 123, 255, 0.9); /* blue */
+  border-color: rgba(0, 123, 255, 0.95);
+}
+
 .mission-set-selector {
   display: flex;
   flex-direction: column;

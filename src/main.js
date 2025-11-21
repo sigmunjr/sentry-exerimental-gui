@@ -2,9 +2,8 @@ import {Terrain, Viewer, IonImageryProvider} from "cesium";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import "./style.css";
 
-// Add this import near the top with other imports
-import filterIcon from "./assets/toolbar_icons/filter.svg?raw"; // Or use an appropriate icon
-
+import filterIcon from "./assets/toolbar_icons/filter.svg?raw";
+import interceptionIcon from "./assets/toolbar_icons/heart-rate.svg?raw";
 import Toolbar from "./button_overlay/button_overlay_main.js";
 import TrackRendering from "./cesium_layer/TrackRendering.js";
 import CameraFrustumRendering from "./cesium_layer/CameraFrustumRendering.js";
@@ -47,26 +46,32 @@ viewer.resolutionScale = window.devicePixelRatio;
 globalThis.cesiumViewer = viewer;
 
 const toolbar = new Toolbar();
-// const missionSetToolId = toolbar.register("Mission Sets", missionSetIcon, "../button_overlay/tools/mission_set_panel.html", "../button_overlay/tools/mission_set_panel.js");
+const missionSetToolId = toolbar.register("Mission Sets", missionSetIcon, "../button_overlay/tools/mission_set_panel.html", "../button_overlay/tools/mission_set_panel.js");
 const targetListToolId = toolbar.register("Target List", targetListIcon, "../button_overlay/tools/target_list.html", "../button_overlay/tools/target_list.js");
-// toolbar.register("System Monitor", systemMonitorIcon, "../button_overlay/tools/system_monitor.html", "../button_overlay/tools/system_monitor.js");
+toolbar.register("System Monitor", systemMonitorIcon, "../button_overlay/tools/system_monitor.html", "../button_overlay/tools/system_monitor.js");
 toolbar.register("Connections", connectionsIcon, "../button_overlay/tools/connections.html", "../button_overlay/tools/connections.js");
-// toolbar.register("Simulation Manager", simulationIcon, "../button_overlay/tools/simulation_manager.html", "../button_overlay/tools/simulation_manager.js");
-// toolbar.register("Target Selector Manager", targetSelectorIcon, "../button_overlay/tools/target_selector_manager.html", "../button_overlay/tools/target_selector_manager.js");
-// toolbar.register(
-//     "Debug Frames",
-//     debugFramesIcon,
-//     "../button_overlay/tools/debug_frames.html",
-//     "../button_overlay/tools/debug_frames.js"
-// );
+toolbar.register("Simulation Manager", simulationIcon, "../button_overlay/tools/simulation_manager.html", "../button_overlay/tools/simulation_manager.js");
+toolbar.register("Target Selector Manager", targetSelectorIcon, "../button_overlay/tools/target_selector_manager.html", "../button_overlay/tools/target_selector_manager.js");
+toolbar.register("Interception",
+    interceptionIcon,
+    "../button_overlay/tools/interception_panel.html",
+    "../button_overlay/tools/interception_panel.js",
+);
+
+toolbar.register(
+    "Debug Frames",
+    debugFramesIcon,
+    "../button_overlay/tools/debug_frames.html",
+    "../button_overlay/tools/debug_frames.js"
+);
 
 // Change this line to use the correct filename
-// toolbar.register(
-//   "Track Filters",
-//   filterIcon,
-//   "../button_overlay/tools/track_class_filter_panel.html",
-//   "../button_overlay/tools/track_filter_manager.js"  // Changed from track_filter.js
-// );
+toolbar.register(
+    "Track Filters",
+    filterIcon,
+    "../button_overlay/tools/track_class_filter_panel.html",
+    "../button_overlay/tools/track_filter_manager.js"  // Changed from track_filter.js
+);
 
 const targetListWindow = document.querySelector('.tool-window[data-tool-id="target-list"]');
 if (targetListWindow) {
@@ -135,6 +140,7 @@ globalThis.persistentAppParams = persistentParams;
 const wsUrl = import.meta.env.VITE_WS_URL || "ws://localhost:8765";
 globalThis.defaultWebsocketUrl = wsUrl;
 await toolbar.activate(targetListToolId);
+
 function loadStoredConnectionUrls() {
   try {
     const raw = window.localStorage.getItem("sentry.extraConnections");
@@ -142,8 +148,8 @@ function loadStoredConnectionUrls() {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed
-      .map((entry) => (typeof entry?.url === "string" ? entry.url : null))
-      .filter((url) => typeof url === "string" && url.length > 0);
+        .map((entry) => (typeof entry?.url === "string" ? entry.url : null))
+        .filter((url) => typeof url === "string" && url.length > 0);
   } catch (error) {
     console.warn("Failed to load stored connections", error);
     return [];
@@ -291,6 +297,7 @@ function setupWebsocketConnection(url = wsUrl) {
 
   return connection;
 }
+
 setupWebsocketConnection(wsUrl);
 
 globalThis.getAllWebsocketConnections = () => Array.from(websocketRegistry);
@@ -311,8 +318,14 @@ globalThis.activateAllWebsocketConnections = async () => {
         const cleanup = () => {
           if (finished) return;
           finished = true;
-          try { connectUnsub(); } catch {}
-          try { disconnectUnsub(); } catch {}
+          try {
+            connectUnsub();
+          } catch {
+          }
+          try {
+            disconnectUnsub();
+          } catch {
+          }
           resolve();
         };
 

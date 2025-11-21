@@ -95,7 +95,7 @@ export default class TrackRendering {
       historyMaxPointsPerTrack: options.historyMaxPointsPerTrack ?? 60,
       historyPointPixelSize: options.historyPointPixelSize ?? 6,
       historyMinDistanceMeters: options.historyMinDistanceMeters ?? 5,
-      historyFadeMs: options.historyFadeMs ?? 15000,
+      historyFadeMs: options.historyFadeMs ?? 30000,
 
       // billboard sizing
       trackBillboardSize: options.trackBillboardSize ?? 40, // px

@@ -1,0 +1,31 @@
+<div class="tool-panel interception-panel">
+  <h2>Interception</h2>
+  <p class="tool-note">
+    Choose whether clicks select a target or an interceptor. When a mode is active, selecting a track will send a selection message.
+  </p>
+  <div class="interception-toggle-group">
+    <button
+      type="button"
+      class="interception-toggle interception-toggle--target"
+      data-interception-mode="target"
+    >
+      Select Target
+    </button>
+    <button
+      type="button"
+      class="interception-toggle interception-toggle--interceptor"
+      data-interception-mode="interceptor"
+    >
+      Select Interceptor
+    </button>
+  </div>
+  <p class="tool-note interception-status">
+    <span
+      class="interception-status-light"
+      data-interception-mode-light
+      aria-hidden="true"
+    ></span>
+    <span class="interception-status-label">Current mode:</span>
+    <span data-interception-mode-label>Off</span>
+  </p>
+</div>
