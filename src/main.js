@@ -56,6 +56,7 @@ toolbar.register("Interception",
     interceptionIcon,
     "../button_overlay/tools/interception_panel.html",
     "../button_overlay/tools/interception_panel.js",
+  {minimized: true, default_pos: "bottom: 16px; left: 80px;"},
 );
 
 toolbar.register(
@@ -81,6 +82,7 @@ if (targetListWindow) {
 
 // send selected trackID
 const inputMapping = new InputMapping(defaultActionMap);
+globalThis.inputMapping = inputMapping;
 inputMapping.registerAction("log-track-selection", ({payload}) => {
   /* There are now multiple actions that can be taken for each track such as selecting, clearing, flagging
    * so don't automatically send to websocket
