@@ -96,12 +96,12 @@ export default function initSimulationManager(container) {
     if (Array.isArray(scenarios) && scenarios.length > 0) {
       scenarioStatusEl.textContent = "No scenario selected";
       scenarioSelectorHeader.classList.remove("hidden");
-      startBtn.hidden = true;
+      startBtn.disabled = true;
       createScenarioSelector(scenarios);
     } else {
       scenarioSelectorHeader.classList.add("hidden");
       scenarioStatusEl.textContent = "No scenarios available";
-      startBtn.hidden = true;
+      startBtn.disabled = true;
     }
   }
 
@@ -123,7 +123,7 @@ export default function initSimulationManager(container) {
     scenarioSelectorEl.innerHTML = "";
     scenarioSelectorEl.textContent = "";
     scenarioSelectorHeader.classList.add("hidden");
-    startBtn.hidden = true;
+    startBtn.disabled = true;
   }
 
   function selectScenario(scenario) {
@@ -145,7 +145,7 @@ export default function initSimulationManager(container) {
       setStatus(`Sent SimulationScenario ${payload.scenario}`);
       scenarioStatusEl.textContent = "Ready to simulate: " + scenario;
       selectedScenario = scenario;
-      startBtn.hidden = false;
+      startBtn.disabled = false;
     } catch (error) {
       console.error("Failed to send simulation command", error);
       setStatus("Failed to send command. Check websocket status.");
@@ -313,10 +313,9 @@ export default function initSimulationManager(container) {
   }
 
   function startSimulation() {
-    pauseBtn.hidden = false;
+    pauseBtn.disabled = false;
     pauseBtn.textContent = "Pause";
-    stopBtn.hidden = false;
-    startBtn.textContent = "Restart simulation";
+    stopBtn.disabled = false;
     scenarioStatusEl.textContent = "Simulating scenario " + selectedScenario;
     sendSimulationStart();
     // The buttons should actually only be updated after a "Simulation Started" message is received.
@@ -335,9 +334,8 @@ export default function initSimulationManager(container) {
     }
   }
   function stopSimulation() {
-    pauseBtn.hidden = true;
-    stopBtn.hidden = true;
-    startBtn.textContent = "Start simulation";
+    pauseBtn.disabled = true;
+    stopBtn.disabled = true;
     scenarioStatusEl.textContent = "Ready to simulate scenario " + selectedScenario;
     sendSimulationStop();
   }
