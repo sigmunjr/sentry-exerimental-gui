@@ -183,9 +183,7 @@ export default function initTargetList(container) {
   const emptyEl = container.querySelector("[data-target-list-empty]");
   const events = getAppEvents();
   const viewer = getViewer();
-  // TODO: Store ptr to entities somewhere - when target list is closed and opened it loses information
-  //      Prioritized id has to be global and loaded here when opened.
-  // TODO: Update status message and buttons if there is an id already being tracked
+  let interceptionMode = null;
   let selectedTrackId = null;
   let timeEntitySelected = null;
   let manuallySelectedTrack = loadManuallySelectedTrack()
@@ -466,6 +464,38 @@ export default function initTargetList(container) {
     render();
   }
 
+  function sendInterceptId(trackId) {
+    const websocket = getWebsocket();
+    if (!websocket) {
+      return;
+    }
+    const payload = {
+      type: "InterceptId",
+      id: trackId
+    };
+    try {
+      websocket.send(payload);
+    } catch (error) {
+      console.error("Failed to send interceptor id", error);
+    }
+  }
+
+  function sendTargetId(trackId) {
+    const websocket = getWebsocket();
+    if (!websocket) {
+      return;
+    }
+    const payload = {
+      type: "TargetId",
+      id: trackId
+    };
+    try {
+      websocket.send(payload);
+    } catch (error) {
+      console.error("Failed to send target id", error);
+    }
+  }
+
   function handleSelectionChanged(entity) {
     const selectedId = entity?.id;
     let noTrackIdSelected = true;
@@ -474,9 +504,18 @@ export default function initTargetList(container) {
         selectedTrackId = selectedId.replace('track-', '');
         item.classList.add("selected");
         noTrackIdSelected = false;
-        selectTrackBtn.disabled = false;
-        clearTrackBtn.disabled = false;
-        flagTrackBtn.disabled = false;
+        if (interceptionMode === "interceptor"){
+          sendInterceptId(selectedTrackId);
+        }
+        else if (interceptionMode === "target")
+        {
+          sendTargetId(selectedTrackId);
+        }
+        else {
+          selectTrackBtn.disabled = false;
+          clearTrackBtn.disabled = false;
+          flagTrackBtn.disabled = false;
+        }
       } else item.classList.remove("selected");
     });
     if (noTrackIdSelected) {
@@ -601,9 +640,17 @@ export default function initTargetList(container) {
     const entity = viewer.entities.getById(entityId);
     if (entity) {
       selectedTrackId = trackId;
-      selectTrackBtn.disabled = false;
-      clearTrackBtn.disabled = false;
-      flagTrackBtn.disabled = false;
+      if (interceptionMode === "interceptor"){
+        sendInterceptId(selectedTrackId);
+      }
+      else if (interceptionMode === "target"){
+        sendTargetId(selectedTrackId);
+      }
+      else {
+         selectTrackBtn.disabled = false;
+        clearTrackBtn.disabled = false;
+        flagTrackBtn.disabled = false;
+      }
 
       const now = Date.now();
       if (viewer.selectedEntity === entity && timeEntitySelected && now - timeEntitySelected < 500){
@@ -627,6 +674,19 @@ export default function initTargetList(container) {
     }
   }
 
+  function handleModeChange(event) {
+    interceptionMode = event.detail?.mode;
+    if (event.detail?.mode != null) {
+      selectTrackBtn.disabled = true;
+      clearTrackBtn.disabled = true;
+      flagTrackBtn.disabled = true;
+      resetSortBtn.disabled = true;
+      viewer.trackedEntity = null;
+      return;
+    }
+    resetSortBtn.disabled = !manuallySelectedTrack;
+  }
+
   render();
 
   selectTrackBtn.addEventListener("click", handleSelectTrack);
@@ -638,6 +698,7 @@ export default function initTargetList(container) {
   events.addEventListener("tracker-state", handleTrackerState);
   events.addEventListener("mission-set-changed", handleMissionSetChanged);
   events.addEventListener("track-filter-changed", handleFilterChange);
+  events.addEventListener("interception-mode-changed", handleModeChange);
 
   const selectionListener = viewer?.selectedEntityChanged;
   if (selectionListener?.addEventListener) {
@@ -657,6 +718,7 @@ export default function initTargetList(container) {
       events.removeEventListener("tracker-state", handleTrackerState);
       events.removeEventListener("track-filter-changed", handleFilterChange);
       events.removeEventListener("mission-set-changed", handleMissionSetChanged);
+      events.removeEventListener("interception-mode-changed", handleModeChange);
     }
     if (selectionListener?.removeEventListener) {
       selectionListener.removeEventListener(handleSelectionChanged);
