@@ -69,6 +69,14 @@ export default function initInterceptionPanel(container) {
     return () => {};
   }
 
+  const inputMapping = globalThis.inputMapping;
+  const CONTEXT_NAME = "interception_panel.active";
+
+  // Set context active
+  if (inputMapping) {
+    inputMapping.setContext(CONTEXT_NAME, true);
+  }
+
   function applyModeToUi(mode) {
     buttons.forEach((btn) => {
       const btnMode = btn.dataset.interceptionMode;
@@ -106,18 +114,51 @@ export default function initInterceptionPanel(container) {
     }
   }
 
+  // Register Actions
+  const unregisterActions = [];
+  if (inputMapping) {
+    unregisterActions.push(
+      inputMapping.registerAction("interception_panel.action.select_mode.interceptor", () => {
+        const state = getInterceptionState();
+        const currentMode = state.mode || null;
+        const nextMode = currentMode === "interceptor" ? null : "interceptor";
+        setInterceptionMode(nextMode);
+        applyModeToUi(nextMode);
+      })
+    );
+
+    unregisterActions.push(
+      inputMapping.registerAction("interception_panel.action.select_mode.target", () => {
+        const state = getInterceptionState();
+        const currentMode = state.mode || null;
+        const nextMode = currentMode === "target" ? null : "target";
+        setInterceptionMode(nextMode);
+        applyModeToUi(nextMode);
+      })
+    );
+  }
+
   function handleToggleClick(event) {
     const button = event.currentTarget;
     if (!button) return;
     const btnMode = button.dataset.interceptionMode;
     if (!btnMode) return;
 
-    const state = getInterceptionState();
-    const currentMode = state.mode || null;
-    const nextMode = currentMode === btnMode ? null : btnMode;
-
-    setInterceptionMode(nextMode);
-    applyModeToUi(nextMode);
+    // Trigger via inputMapping if available, otherwise fallback (though inputMapping should be available)
+    if (inputMapping) {
+      if (btnMode === "interceptor") {
+        inputMapping.triggerAction("interception_panel.action.select_mode.interceptor");
+      } else if (btnMode === "target") {
+        inputMapping.triggerAction("interception_panel.action.select_mode.target");
+      }
+    } else {
+      // Fallback legacy behavior
+      const state = getInterceptionState();
+      const currentMode = state.mode || null;
+      const nextMode = currentMode === btnMode ? null : btnMode;
+      setInterceptionMode(nextMode);
+      applyModeToUi(nextMode);
+    }
   }
 
   const storedMode = loadStoredMode();
@@ -135,6 +176,11 @@ export default function initInterceptionPanel(container) {
   applyModeToUi(getInterceptionState().mode || null);
 
   return () => {
+    // Cleanup
+    if (inputMapping) {
+      inputMapping.setContext(CONTEXT_NAME, false);
+      unregisterActions.forEach(unsub => unsub());
+    }
     buttons.forEach((btn) => {
       btn.removeEventListener("click", handleToggleClick);
     });

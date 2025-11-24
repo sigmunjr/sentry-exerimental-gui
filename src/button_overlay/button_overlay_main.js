@@ -70,7 +70,7 @@ export default class Toolbar {
   /**
    * Registers a new button and associates it with lazy-loaded HTML and JS modules.
    */
-  register(buttonText, buttonSvg, htmlPath, jsPath) {
+  register(buttonText, buttonSvg, htmlPath, jsPath, options = {}) {
     const toolId = buttonText.toLowerCase().replace(/\s+/g, "-");
     if (this._tools.has(toolId)) {
       throw new Error(`Tool ${toolId} already registered`);
@@ -95,6 +95,8 @@ export default class Toolbar {
       title: buttonText,
       htmlPath: toAbsoluteUrl(htmlPath),
       jsPath: toAbsoluteUrl(jsPath),
+      options,
+      isMinimized: !!options.minimized,
       cleanup: null,
       isOpen: false,
       window: null,
@@ -174,6 +176,52 @@ export default class Toolbar {
     this._updateButtonStates();
   }
 
+  minimize(toolId) {
+    const tool = this._tools.get(toolId);
+    if (!tool) return;
+    tool.isMinimized = true;
+    if (tool.isOpen) {
+      this._updateMinimizedState(tool);
+    }
+  }
+
+  restore(toolId) {
+    const tool = this._tools.get(toolId);
+    if (!tool) return;
+    tool.isMinimized = false;
+    if (tool.isOpen) {
+      this._updateMinimizedState(tool);
+    }
+  }
+
+  _updateMinimizedState(tool) {
+    const {windowEl, contentEl, headerEl} = tool.window;
+    if (tool.isMinimized) {
+      windowEl.classList.add("minimized");
+      headerEl.style.display = "none";
+    } else {
+      windowEl.classList.remove("minimized");
+      headerEl.style.display = "flex";
+    }
+
+    const normalPanel = contentEl.querySelector(".panel-normal");
+    const minimizedPanel = contentEl.querySelector(".panel-minimized");
+
+    if (tool.isMinimized) {
+      if (normalPanel) normalPanel.style.display = "none";
+      if (minimizedPanel) {
+        minimizedPanel.style.display = "flex";
+        const moveBtn = minimizedPanel.querySelector(".minimized-move-btn");
+        if (moveBtn) {
+          this._enableDragging(windowEl, moveBtn);
+        }
+      }
+    } else {
+      if (normalPanel) normalPanel.style.display = "block";
+      if (minimizedPanel) minimizedPanel.style.display = "none";
+    }
+  }
+
   _showWindow(tool) {
     const {windowEl} = tool.window;
     if (!windowEl.isConnected) {
@@ -181,8 +229,9 @@ export default class Toolbar {
     }
 
     windowEl.style.display = "flex";
+    this._updateMinimizedState(tool);
     if (!tool.window.hasBeenPositioned) {
-      this._positionWindow(windowEl);
+      this._positionWindow(windowEl, tool);
       tool.window.hasBeenPositioned = true;
     }
     windowEl.classList.add("open");
@@ -206,9 +255,16 @@ export default class Toolbar {
 
       const html = await loadHtml(tool.htmlPath);
       contentEl.innerHTML = html;
+      this._updateMinimizedState(tool);
       const cleanup = await loadToolModule(tool.jsPath, contentEl);
       if (typeof cleanup === "function") {
         tool.cleanup = cleanup;
+      }
+
+      // Wire up internal minimize/restore buttons if they exist in the loaded HTML
+      const restoreBtn = contentEl.querySelector(".minimized-restore-btn");
+      if (restoreBtn) {
+        restoreBtn.addEventListener("click", () => this.restore(tool.id));
       }
     } catch (error) {
       contentEl.innerHTML = `<pre class="toolbar-error">${error.message}</pre>`;
@@ -243,6 +299,22 @@ export default class Toolbar {
       event.stopPropagation();
       this.close(tool.id);
     });
+
+    if (tool.options?.minimized) {
+      const minimizeButton = document.createElement("button");
+      minimizeButton.type = "button";
+      minimizeButton.className = "tool-window-minimize";
+      minimizeButton.setAttribute("aria-label", "Minimize");
+      minimizeButton.setAttribute("data-no-drag", "");
+      // Simple dash icon
+      minimizeButton.innerHTML = `<svg width="10" height="2" viewBox="0 0 10 2"><rect width="10" height="2" fill="currentColor"/></svg>`;
+      
+      minimizeButton.addEventListener("click", (event) => {
+        event.stopPropagation();
+        this.minimize(tool.id);
+      });
+      controlsEl.appendChild(minimizeButton);
+    }
 
     controlsEl.appendChild(closeButton);
     headerEl.appendChild(titleEl);
@@ -326,6 +398,13 @@ export default class Toolbar {
       this._bringToFront(windowEl);
 
       const rect = windowEl.getBoundingClientRect();
+
+      // Lock in the current position as top/left before clearing bottom/right
+      windowEl.style.top = `${rect.top}px`;
+      windowEl.style.left = `${rect.left}px`;
+      windowEl.style.bottom = "auto";
+      windowEl.style.right = "auto";
+
       offsetX = event.clientX - rect.left;
       offsetY = event.clientY - rect.top;
       windowWidth = rect.width;
@@ -341,7 +420,14 @@ export default class Toolbar {
     });
   }
 
-  _positionWindow(windowEl) {
+  _positionWindow(windowEl, tool) {
+    if (tool?.options?.default_pos && typeof tool.options.default_pos === "string") {
+      // Append the user-provided CSS string.
+      // We use a semicolon to ensure we don't break existing inline styles.
+      windowEl.style.cssText += ";" + tool.options.default_pos;
+      return;
+    }
+
     const hostRect = this.host.getBoundingClientRect();
     const offset = (this._windowCascadeOffset % 6) * 24;
     this._windowCascadeOffset += 1;

@@ -1131,3 +1131,108 @@ body,
 button[title="Target Selector Manager"] .toolbar-icon svg {
   filter: invert(1);
 }
+.tool-window.minimized {
+  min-width: auto;
+  min-height: auto;
+  width: auto;
+  height: auto;
+  resize: none;
+  padding: 0;
+  background: rgba(20, 20, 20, 0.8);
+  border-radius: 999px;
+}
+
+.tool-window.minimized .tool-window-content {
+  padding: 0.5rem;
+  overflow: visible;
+}
+
+.tool-window-minimize {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font-size: 1.1rem;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
+}
+
+.tool-window-minimize:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.panel-minimized {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.minimized-move-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: move;
+}
+
+.minimized-move-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
+.minimized-action-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 4px;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.minimized-action-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.minimized-action-btn.is-active {
+  background: rgba(0, 153, 255, 0.2);
+  border-color: rgba(0, 153, 255, 0.5);
+}
+
+.minimized-action-btn img,
+.minimized-action-btn svg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.minimized-restore-btn {
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.6);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.minimized-restore-btn:hover {
+  color: #fff;
+}
