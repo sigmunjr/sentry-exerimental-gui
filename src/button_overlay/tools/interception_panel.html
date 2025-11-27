@@ -29,6 +29,10 @@
       <span class="interception-status-label">Current mode:</span>
       <span data-interception-mode-label>Off</span>
     </p>
+    <div class="clear-interception-container">
+      <button type="button" class="clear-interception-target" data-clear-target>Clear Target</button>
+      <button type="button" class="clear-interceptor" data-clear-interceptor>Clear Interceptor</button>
+    </div>
   </div>
 
   <div class="panel-minimized" style="display: none;">
@@ -43,15 +47,24 @@
       data-interception-mode="interceptor"
       title="Select Interceptor"
     >
-      <svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny" width="100%" height="100%" viewBox="41 26 118 128"><path d="M 155,150 C 155,50 115,30 100,30 85,30 45,50 45,150" stroke-width="4" stroke="black" fill="rgb(128,224,255)" fill-opacity="1" ></path><path d="M60,85 l40,15 40,-15 0,30 -40,-15 -40,15 z" stroke-width="4" stroke="black" fill="black" ></path></svg>
-    </button>
+      <svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny" width="118" height="128" viewBox="41 26 118 128"><path d="M 155,150 C 155,50 115,30 100,30 85,30 45,50 45,150" stroke-width="4" stroke="black" fill="rgb(128,224,255)" fill-opacity="1"/><path d="M60,85 l40,15 40,-15 0,30 -40,-15 -40,15 z" stroke-width="4" stroke="black" fill="black"/><text x="100" y="77" text-anchor="middle" font-size="30" font-family="Arial" font-weight="bold" stroke-width="4" stroke="none" fill="black">I</text></svg>
+      </button>
     <button
       type="button"
-      class="minimized-action-btn"
+      class="minimized-target-btn"
       data-interception-mode="target"
       title="Select Target"
     >
-      <svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny" width="100%" height="100%" viewBox="41 16 118 138"><path d="M 45,150 L45,70 100,20 155,70 155,150" stroke-width="4" stroke="black" fill="rgb(255,128,128)" fill-opacity="1" ></path><path d="m 60,84 40,20 40,-20 0,8 -40,25 -40,-25 z" stroke-width="4" stroke="none" fill="black" ></path></svg>
+    <svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny"
+         width="150%" height="150%" viewBox="20 0 160 200">
+      <circle cx="100" cy="96" r="84"
+              stroke="gold" stroke-width="6" fill="none"/>
+      <path d="M 45,150 L45,70 100,20 155,70 155,150"
+            stroke-width="4" stroke="black" fill="rgb(255,128,128)" fill-opacity="1"></path>
+      <path d="m 60,84 40,20 40,-20 0,8 -40,25 -40,-25 z"
+            stroke-width="4" stroke="none" fill="black"></path>
+
+    </svg>
     </button>
     <button
       type="button"

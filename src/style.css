@@ -1198,8 +1198,19 @@ button[title="Target Selector Manager"] .toolbar-icon svg {
 }
 
 .minimized-action-btn {
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 8px;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.minimized-target-btn {
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   border: 1px solid transparent;
   background: transparent;
@@ -1208,17 +1219,21 @@ button[title="Target Selector Manager"] .toolbar-icon svg {
   transition: background 0.2s, border-color 0.2s;
 }
 
-.minimized-action-btn:hover {
+.minimized-action-btn:hover,
+.minimized-target-btn:hover {
   background: rgba(255, 255, 255, 0.1);
 }
 
-.minimized-action-btn.is-active {
+.minimized-action-btn.is-active,
+.minimized-target-btn.is-active {
   background: rgba(0, 153, 255, 0.2);
   border-color: rgba(0, 153, 255, 0.5);
 }
 
 .minimized-action-btn img,
-.minimized-action-btn svg {
+.minimized-target-btn img,
+.minimized-action-btn svg,
+.minimized-target-btn svg {
   width: 100%;
   height: 100%;
   object-fit: contain;
