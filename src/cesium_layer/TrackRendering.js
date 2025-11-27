@@ -505,7 +505,9 @@ export default class TrackRendering {
       currentTrackIds.add(id);
 
       if (!this.previousTrackIds.has(id)) {
-        setMapBorder("red");
+        if (!this.overwriteTrackBorder) {
+          setMapBorder("red");
+        }
         this.lastNewTrackTime = now;
       }
 
@@ -598,7 +600,9 @@ export default class TrackRendering {
 
     // Border color logic after pruning
     if (this.tracks.size === 0) {
-      setMapBorder("#00ff00");
+      if (!this.overwriteTrackBorder) {
+        setMapBorder("#00ff00");
+      }
     } else {
       const elapsed = Date.now() - this.lastNewTrackTime;
       if (elapsed > 2000 && !this.overwriteTrackBorder) setMapBorder("orange");
