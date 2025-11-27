@@ -300,3 +300,19 @@ Imagery layers are managed through Cesium's `viewer.imageryLayers` collection. W
 - Integrate terrain provider selection and toggle buttons in the toolbar.
 - Extend input mappings to cover keyboard shortcuts for camera presets.
 - Make plugin based archtecture
+
+## Distribution
+```bash
+npm run build
+tar -czf sentry-gui.tar.gz -C sentry-gui .
+
+# send to deployment host
+
+# make sure to have caddy installed
+
+tar -xf sentry-gui.tar.gz -C sentry-gui/*
+sentry-gui/generate-sentry-gui-service.sh
+sudo cp sentry-gui/sentry-gui.service /etc/systemd/system
+sudo systemctl daemon-reload
+sudo systemctl enable --now sentry-gui.service
+```
