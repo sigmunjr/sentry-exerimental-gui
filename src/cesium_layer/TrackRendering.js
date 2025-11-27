@@ -7,7 +7,6 @@ import {
   JulianDate,
   VerticalOrigin,
   PointPrimitiveCollection,
-  HeightReference,
   PolylineCollection,
   ArcType,
   Transforms,
@@ -68,7 +67,8 @@ export default class TrackRendering {
 
     // Entities and metadata
     this.tracks = new Map();                 // trackId -> entity
-    this.ecefTracks = new Map();
+    this.ecefTracks = new Map();             // trackId -> entity
+    this.ecefTracksMetadata = new Map();     // trackId -> {entityId, lastUpdateMs, firstSeenMs}
     this.trackMetadata = new Map();          // trackId -> {entityId, label, iconKey, classification, lastUpdateMs, firstSeenMs}
     this.trackGroundPositions = new Map();   // trackId -> ground Cartesian3
     this.platformEntity = null;
@@ -78,7 +78,12 @@ export default class TrackRendering {
     this.targetId = null;
     this.interceptorId = null;
     this.prioritized_id = null;
-    this.staleUpdaterTimer = null;
+    this.staleECEFTrackUpdaterTimer = null;
+    this.staleTrackerStateUpdaterTimer = null;
+    this.trackerStateLastUpdateMs = 0;
+    this.overwriteTrackBorder = false;
+
+    this.startStaleECEFUpdater();
 
     this.options = {
       // visuals
@@ -327,7 +332,6 @@ export default class TrackRendering {
     });
   }
 
-  handleECEFTrack(message){
   handleTargetId(message) {
     const id = message.id ?? message.track_id;
     if (!id) {
@@ -395,6 +399,23 @@ export default class TrackRendering {
     }
   }
 
+  /**
+   * Remove ecef tracks older than trackTtlMs
+   */
+  startStaleECEFUpdater() {
+    if (this.staleECEFTrackUpdaterTimer) return;
+    this.staleECEFTrackUpdaterTimer = setInterval(() => {
+      const now = Date.now();
+      const stale = [];
+      this.ecefTracksMetadata.forEach((meta, trackId) => {
+        if (!meta?.lastUpdateMs) return;
+        if (now - meta.lastUpdateMs > this.options.trackTtlMs) stale.push(trackId);
+      });
+      stale.forEach((trackId) => this._removeECEFTrack(trackId));
+    }, 250)
+  }
+
+  handleECEFTrack(message) {
     const sampleTime = this._getSampleTime(message);
     const id = message.id ?? message.track_id;
     const positionArray = message.pos ?? message.position;
@@ -402,26 +423,38 @@ export default class TrackRendering {
     let className = "clutter";
     const label = `${className} (${id})`;
     const entity = this._upsertECEFTrackEntity(
-          id,
-          positionArray,
-          label,
-          sampleTime,
-          className
-      );
+        id,
+        positionArray,
+        label,
+        sampleTime,
+        className
+    );
     if (!entity) return;
-    this.startStaleUpdater();
+    const prevMeta = this.ecefTracksMetadata.get(id);
+    const firstSeenMs = prevMeta?.firstSeenMs ?? Date.now();
+    this.ecefTracksMetadata.set(id, {
+      entityId: entity.id,
+      label,
+      className: className,
+      classification: message.label ?? 0,
+      lastUpdateMs: Date.now(),
+      firstSeenMs
+    });
+    // Fade history for these tracks?
   }
 
-  startStaleUpdater() {
-    if (this.staleUpdaterTimer) return;
-    this.staleUpdaterTimer = setInterval(() => {
+  startStaleTrackerStateUpdater() {
+    if (this.staleTrackerStateUpdaterTimer) return;
+    this.staleTrackerStateUpdaterTimer = setInterval(() => {
       const now = Date.now();
       const stale = [];
-      this.ecefTracks.forEach((track) => {
-        if (now - track.lastUpdateMs > this.options.trackTtlMs) stale.push(track.id);
-      });
-    stale.forEach((trackId) => this._removeECEFTrack(trackId));
-    }, 250)
+      if (now - this.trackerStateLastUpdateMs > this.options.trackTtlMs) {
+        this.trackMetadata.forEach((meta, trackId) => {
+          stale.push(trackId);
+        });
+      }
+      stale.forEach((trackId) => this._removeTrack(trackId));
+    }, 500)
   }
 
   /**
@@ -450,7 +483,8 @@ export default class TrackRendering {
     }
     const currentTrackIds = new Set();
     const now = Date.now();
-
+    this.trackerStateLastUpdateMs = now;
+    this.startStaleTrackerStateUpdater();
     message.objects.forEach((object) => {
       const id = object.id ?? object.track_id;
       const positionArray = object.pos ?? object.position;
@@ -529,7 +563,7 @@ export default class TrackRendering {
           : Number(object.risk_score ?? prevMeta?.risk_score ?? NaN);
       //console.log("Risk score ", riskScoreValue)
       seenIds.add(id);
-      if (id === this.prioritized_id){
+      if (id === this.prioritized_id) {
         className += '_firstpri'
       }
       this.trackMetadata.set(id, {
@@ -559,17 +593,6 @@ export default class TrackRendering {
     });
     toRemove.forEach((trackId) => this._removeTrack(trackId));
 
-    // --- TTL sweep for stale tracks (haven't updated within trackTtlMs) ---
-    const nowMs = Date.now();
-    if (Number.isFinite(this.options.trackTtlMs) && this.options.trackTtlMs > 0) {
-      const stale = [];
-      this.trackMetadata.forEach((meta, trackId) => {
-        if (!meta?.lastUpdateMs) return;
-        if (nowMs - meta.lastUpdateMs > this.options.trackTtlMs) stale.push(trackId);
-      });
-      stale.forEach((trackId) => this._removeTrack(trackId));
-    }
-
     // Fade history dots a bit each tick
     this._updateHistoryFading();
 
@@ -577,8 +600,8 @@ export default class TrackRendering {
     if (this.tracks.size === 0) {
       setMapBorder("#00ff00");
     } else {
-      const elapsed = nowMs - this.lastNewTrackTime;
-      if (elapsed > 2000) setMapBorder("orange");
+      const elapsed = Date.now() - this.lastNewTrackTime;
+      if (elapsed > 2000 && !this.overwriteTrackBorder) setMapBorder("orange");
     }
 
     this.previousTrackIds = currentTrackIds;
@@ -638,7 +661,7 @@ export default class TrackRendering {
     this._ensurePlatformRangeRings();
   }
 
-  _upsertECEFTrackEntity(trackId, worldPosition, label, sampleTime, className){
+  _upsertECEFTrackEntity(trackId, worldPosition, label, sampleTime, className) {
     const entityId = `track-${trackId}`;
     let entity = this.ecefTracks.get(trackId);
     const iconUrl = this._iconUrlFor(className);
@@ -712,6 +735,7 @@ export default class TrackRendering {
     } else {
       iconUrl = this._iconUrlFor(className);
     }
+
     const {position: projectedPosition, ground: groundPosition} =
         this._projectTrackPosition(worldPosition);
     const sampledPosition = Cartesian3.clone(projectedPosition ?? worldPosition);
