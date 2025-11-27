@@ -16,6 +16,7 @@ import {
   DEFAULT_MISSION_SET,
   resolveMissionSetFolder,
 } from "../target_icons/missionSetRegistry.js";
+import {appEvents} from "../main.js";
 
 /**
  * Utility: turn classifier id/string into a canonical class name used for icon filenames.
@@ -449,6 +450,7 @@ export default class TrackRendering {
       const now = Date.now();
       const stale = [];
       if (now - this.trackerStateLastUpdateMs > this.options.trackTtlMs) {
+        appEvents.dispatchEvent(new CustomEvent("clear-tracker-state", {}));
         this.trackMetadata.forEach((meta, trackId) => {
           stale.push(trackId);
         });

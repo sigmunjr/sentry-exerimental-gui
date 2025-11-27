@@ -460,6 +460,11 @@ export default function initTargetList(container) {
     render();
   }
 
+  function handleClearTrackerState(event) {
+    state.tracks = [];
+    render();
+  }
+
   function handleInterceptionStates(event) {
     interceptorId = event.detail.interceptorId;
     targetId = event.detail.targetId;
@@ -712,6 +717,7 @@ export default function initTargetList(container) {
 
   listEl.addEventListener("click", handleClick);
   events.addEventListener("tracker-state", handleTrackerState);
+  events.addEventListener("clear-tracker-state", handleClearTrackerState);
   events.addEventListener("interception-state", handleInterceptionStates);
   events.addEventListener("mission-set-changed", handleMissionSetChanged);
   events.addEventListener("track-filter-changed", handleFilterChange);
@@ -737,6 +743,7 @@ export default function initTargetList(container) {
       events.removeEventListener("track-filter-changed", handleFilterChange);
       events.removeEventListener("mission-set-changed", handleMissionSetChanged);
       events.removeEventListener("interception-mode-changed", handleModeChange);
+      events.removeEventListener("clear-tracker-state", handleClearTrackerState);
     }
     if (selectionListener?.removeEventListener) {
       selectionListener.removeEventListener(handleSelectionChanged);
