@@ -14,6 +14,8 @@ export const CLASS_FILE_BASENAMES = {
     bird: "bird.svg",
     helicopter: "helicopter.svg",
     boat: "boat.svg",
+    interceptor: "interceptor.svg",
+    target: "target.svg",
 };
 
 export const DEFAULT_PLATFORM_FILE = "platform.svg";

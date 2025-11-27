@@ -4,6 +4,10 @@ function getAppEvents() {
   return globalThis.appEvents;
 }
 
+function getWebsocket() {
+  return globalThis.websocketConnection;
+}
+
 function getInterceptionState() {
   if (!globalThis.interceptionState) {
     globalThis.interceptionState = {mode: null};
@@ -54,6 +58,7 @@ function setInterceptionMode(nextMode) {
   }
 }
 
+
 export default function initInterceptionPanel(container) {
   const modeLabelEl = container.querySelector(
     "[data-interception-mode-label]",
@@ -64,6 +69,8 @@ export default function initInterceptionPanel(container) {
   const buttons = Array.from(
     container.querySelectorAll("[data-interception-mode]"),
   );
+  const clearTargetBtn = container.querySelector("[data-clear-target]");
+  const clearInterceptorBtn = container.querySelector("[data-clear-interceptor]");
 
   if (!buttons.length) {
     return () => {};
@@ -161,6 +168,38 @@ export default function initInterceptionPanel(container) {
     }
   }
 
+  function handleClearTarget(event) {
+    const websocket = getWebsocket();
+    if (!websocket) {
+      console.error("No active websocket connection");
+      return;
+    }
+    const payload = {
+      type: "ClearTarget"
+    }
+    try {
+      websocket.send(payload);
+    } catch (error) {
+      console.error("Failed to send clear target msg", error);
+    }
+  }
+
+  function handleClearInterceptor(event) {
+    const websocket = getWebsocket();
+    if (!websocket) {
+      console.error("No active websocket connection");
+      return;
+    }
+    const payload = {
+      type: "ClearInterceptor"
+    }
+    try {
+      websocket.send(payload);
+    } catch (error) {
+      console.error("Failed to send clear interceptor msg", error);
+    }
+  }
+
   const storedMode = loadStoredMode();
   const initialMode = storedMode || getInterceptionState().mode || null;
   if (initialMode) {
@@ -172,6 +211,8 @@ export default function initInterceptionPanel(container) {
   buttons.forEach((btn) => {
     btn.addEventListener("click", handleToggleClick);
   });
+  clearTargetBtn.addEventListener("click", handleClearTarget);
+  clearInterceptorBtn.addEventListener("click", handleClearInterceptor);
 
   applyModeToUi(getInterceptionState().mode || null);
 
@@ -184,6 +225,8 @@ export default function initInterceptionPanel(container) {
     buttons.forEach((btn) => {
       btn.removeEventListener("click", handleToggleClick);
     });
+    clearTargetBtn.removeEventListener("click", handleClearTarget);
+    clearInterceptorBtn.removeEventListener("click", handleClearInterceptor);
   };
 }
 

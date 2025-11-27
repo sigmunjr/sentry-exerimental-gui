@@ -235,6 +235,25 @@ function setupWebsocketConnection(url = wsUrl) {
   }, "ECEFTrack"));
 
   unsubscribers.push(connection.subscribe((message) => {
+    const interceptionStates = trackRendering.handleTargetId(message);
+    appEvents.dispatchEvent(new CustomEvent("interception-state", {detail: interceptionStates}));
+  }, "TargetId"));
+
+  unsubscribers.push(connection.subscribe((message) => {
+    const interceptionStates = trackRendering.handleClearTarget();
+    appEvents.dispatchEvent(new CustomEvent("interception-state", {detail: interceptionStates}));
+  }, "ClearTargetId"));
+
+  unsubscribers.push(connection.subscribe((message) => {
+    const interceptionStates = trackRendering.handleInterceptorId(message);
+    appEvents.dispatchEvent(new CustomEvent("interception-state", {detail: interceptionStates}));
+  }, "InterceptorId"));
+
+  unsubscribers.push(connection.subscribe((message) => {
+    trackRendering.handleClearInterceptor();
+  }, "ClearInterceptorId"));
+
+  unsubscribers.push(connection.subscribe((message) => {
     cameraRenderer.handleCameraPose(message, {
       platformTransform: trackRendering.platformTransform
     });

@@ -599,6 +599,13 @@ body,
     gap: 6px;
 }
 
+.clear-interception-container {
+    display: flex;
+    flex-direction: row;
+    gap: 6px;
+    margin-top: 20px;
+}
+
 .simulation-toggle,
 .simulation-cancel,
 .simulation-start,
@@ -615,7 +622,9 @@ body,
 .configure-selection-parameters,
 .close-configure-menu,
 .save-selection,
-.reset-selection {
+.reset-selection,
+.clear-interception-target,
+.clear-interceptor{
     padding: 0.55rem 1rem;
     border-radius: 8px;
     border: 1px solid rgba(255, 255, 255, 0.12);

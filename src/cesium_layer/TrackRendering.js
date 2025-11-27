@@ -75,6 +75,8 @@ export default class TrackRendering {
     this._polylinePositionScratch = new Cartesian3();
     this.previousTrackIds = new Set();
     this.lastNewTrackTime = 0;
+    this.targetId = null;
+    this.interceptorId = null;
     this.prioritized_id = null;
     this.staleUpdaterTimer = null;
 
@@ -179,6 +181,13 @@ export default class TrackRendering {
         const overrides = evt?.detail?.overrides;
         if (name) this.setMissionSet(name, overrides);
       });
+    }
+
+    if (globalThis.appEvents?.addEventListener) {
+      globalThis.appEvents.addEventListener("interception-mode-changed", (evt) => {
+        const mode = evt?.detail?.mode;
+        this.handleUpdateInterceptionMode(mode);
+      })
     }
 
     // (Optional) external transformation from tracker frame to ECEF/world
@@ -319,6 +328,73 @@ export default class TrackRendering {
   }
 
   handleECEFTrack(message){
+  handleTargetId(message) {
+    const id = message.id ?? message.track_id;
+    if (!id) {
+      this.targetId = null;
+    } else {
+      if (id === this.interceptorId) {
+        console.log("Interceptor id overwritten");
+        this.interceptorId = null;
+      }
+      console.log("Rendering - updating target id");
+      this.targetId = id;
+    }
+    return {
+      interceptorId: this.interceptorId,
+      targetId: this.targetId
+    };
+  }
+
+  handleClearTarget() {
+    console.log("Rendering - clearing target id");
+    this.targetId = null;
+    return {
+      interceptorId: this.interceptorId,
+      targetId: this.targetId
+    };
+  }
+
+  handleInterceptorId(message) {
+    const id = message.id ?? message.track_id;
+    if (!id) {
+      this.interceptorId = null;
+    } else {
+      if (id === this.targetId) {
+        console.log("Target id overwritten");
+        this.targetId = null;
+      }
+      console.log("Rendering - updating interceptor id");
+      this.interceptorId = id;
+    }
+    return {
+      interceptorId: this.interceptorId,
+      targetId: this.targetId
+    };
+  }
+
+  handleClearInterceptor() {
+    console.log("Rendering - clearing interceptor id");
+    this.interceptorId = null;
+    return {
+      interceptorId: this.interceptorId,
+      targetId: this.targetId
+    };
+  }
+
+  handleUpdateInterceptionMode(mode) {
+    if (mode === "interceptor") {
+      this.overwriteTrackBorder = true;
+      setMapBorder("#00aaff");
+    } else if (mode === "target") {
+      this.overwriteTrackBorder = true;
+      setMapBorder("red");
+    } else {
+      this.overwriteTrackBorder = false;
+      setMapBorder("#00ff00");
+    }
+  }
+
     const sampleTime = this._getSampleTime(message);
     const id = message.id ?? message.track_id;
     const positionArray = message.pos ?? message.position;
@@ -366,7 +442,6 @@ export default class TrackRendering {
     const seenIds = new Set();
     const sampleTime = this._getSampleTime(message);
     this.prioritized_id = message?.prioritized_id || null
-    //console.log("firstpri:", this.prioritized_id);
 
     if (Array.isArray(message.tracker_pos)) {
       const platformPosition = Cartesian3.fromArray(message.tracker_pos);
@@ -627,7 +702,12 @@ export default class TrackRendering {
     const entityId = `track-${trackId}`;
     let entity = this.tracks.get(trackId);
     let iconUrl;
-    if (this.prioritized_id === trackId) {
+    if (this.targetId === trackId) {
+      className = "target";
+      iconUrl = this._iconUrlFor("target");
+    } else if (this.interceptorId === trackId) {
+      iconUrl = this._iconUrlFor("interceptor");
+    } else if (this.prioritized_id === trackId) {
       iconUrl = this._iconUrlFor(className + '_firstpri');
     } else {
       iconUrl = this._iconUrlFor(className);
@@ -1249,8 +1329,14 @@ export default class TrackRendering {
 
   _getBillboardDimsFor(className) {
     const base = this.options.trackBillboardSize;
-    const isClutter = String(className).toLowerCase() === "clutter";
-    const scale = isClutter ? this.options.clutterScale : 1.0;
+    let scale;
+    if (String(className).toLowerCase() === "clutter") {
+      scale = this.options.clutterScale;
+    } else if (String(className).toLowerCase() === "target") {
+      scale = 1.3;
+    } else {
+      scale = 1.;
+    }
     const size = Math.max(10, Math.round(base * scale));
     return {width: size, height: size, pixelOffsetY: -(size + 4)};
   }

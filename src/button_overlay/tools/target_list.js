@@ -60,8 +60,18 @@ function getOverrideForClass(overrides, className) {
   return overrides?.[key] ?? null;
 }
 
-function getIconDescriptorForTrack(track) {
-  const className = normaliseClassName(track?.className) || "clutter";
+function getIconDescriptorForTrack(track, interceptorId, targetId) {
+  let className;
+  if (track.trackId === interceptorId){
+    className = "interceptor";
+  }
+  else if (track.trackId === targetId) {
+    className = "target";
+  }
+  else{
+    className = normaliseClassName(track?.className) || "clutter";
+  }
+  console.log("Icon descriptor for ", track.trackId, className);
   const {missionSet, overrides} = getMissionSetContext();
   const overrideFile = getOverrideForClass(overrides, className);
   const cacheKey = `${missionSet}|${className}|${overrideFile ?? ""}`;
@@ -184,6 +194,8 @@ export default function initTargetList(container) {
   const events = getAppEvents();
   const viewer = getViewer();
   let interceptionMode = null;
+  let interceptorId = null;
+  let targetId = null;
   let selectedTrackId = null;
   let timeEntitySelected = null;
   let manuallySelectedTrack = loadManuallySelectedTrack()
@@ -247,8 +259,6 @@ export default function initTargetList(container) {
   }
 
   function render() {
-    // TODO: Sort by cost if cost is available
-    //     Any tracks without cost are unchanged, but moved to end
     const scrollContainer = listEl.parentElement;
 
     const visibleTracks = state.tracks.filter((track) => isTrackVisible(track));
@@ -280,13 +290,16 @@ export default function initTargetList(container) {
       // Left: icon + caption
       const iconCol = document.createElement("span");
       iconCol.className = "target-list-icon-stack";
-      const iconDesc = getIconDescriptorForTrack(track);
+      const iconDesc = getIconDescriptorForTrack(track, interceptorId, targetId);
       const iconHolder = document.createElement("span");
       iconHolder.className = "target-list-icon";
       const iconAlt = iconDesc?.alt ?? track.label ?? track.iconKey ?? "Track icon";
       if (iconDesc?.kind === "url") {
         const img = document.createElement("img");
         img.src = iconDesc.value;
+        if (track.trackId === targetId){
+          img.style.transform = "scale(1.3)";
+        }
         img.alt = iconAlt;
         img.draggable = false;
         iconHolder.appendChild(img);
@@ -444,6 +457,15 @@ export default function initTargetList(container) {
       manualTrackEl.textContent = "Automatically sorting tracks";
       resetSortBtn.diabled = true;
     }
+    render();
+  }
+
+  function handleInterceptionStates(event) {
+    interceptorId = event.detail.interceptorId;
+    targetId = event.detail.targetId;
+    console.log("Updating interception state");
+    console.log("InterceptorId", interceptorId);
+    console.log("TargetId", targetId);
     render();
   }
 
@@ -640,14 +662,8 @@ export default function initTargetList(container) {
     const entity = viewer.entities.getById(entityId);
     if (entity) {
       selectedTrackId = trackId;
-      if (interceptionMode === "interceptor"){
-        sendInterceptId(selectedTrackId);
-      }
-      else if (interceptionMode === "target"){
-        sendTargetId(selectedTrackId);
-      }
-      else {
-         selectTrackBtn.disabled = false;
+      if (interceptionMode !== "target" && interceptionMode !== "interceptor") {
+        selectTrackBtn.disabled = false;
         clearTrackBtn.disabled = false;
         flagTrackBtn.disabled = false;
       }
@@ -696,6 +712,7 @@ export default function initTargetList(container) {
 
   listEl.addEventListener("click", handleClick);
   events.addEventListener("tracker-state", handleTrackerState);
+  events.addEventListener("interception-state", handleInterceptionStates);
   events.addEventListener("mission-set-changed", handleMissionSetChanged);
   events.addEventListener("track-filter-changed", handleFilterChange);
   events.addEventListener("interception-mode-changed", handleModeChange);
@@ -716,6 +733,7 @@ export default function initTargetList(container) {
     listEl.removeEventListener("click", handleClick);
     if (events?.removeEventListener) {
       events.removeEventListener("tracker-state", handleTrackerState);
+      events.removeEventListener("interception-state", handleInterceptionStates);
       events.removeEventListener("track-filter-changed", handleFilterChange);
       events.removeEventListener("mission-set-changed", handleMissionSetChanged);
       events.removeEventListener("interception-mode-changed", handleModeChange);
