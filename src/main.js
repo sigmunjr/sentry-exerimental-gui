@@ -1,4 +1,4 @@
-import {Terrain, Viewer, IonImageryProvider} from "cesium";
+import {Terrain, Viewer, ImageryLayer} from "cesium";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import "./style.css";
 
@@ -28,10 +28,11 @@ import TargetSelectorRendering from "./cesium_layer/TargetSelectorRendering.js";
  */
 // Create the Cesium Viewer. This is the core map widget that renders the globe and entities.
 const viewer = new Viewer("cesiumContainer", {
+  terrain: Terrain.NONE,
   geocoder: false,
   homeButton: false,
   sceneModePicker: false,
-  imageryProvider: new IonImageryProvider({assetId: 3}),
+  baseLayerPicker: true,
   vrButton: false,
   timeline: false,
   animation: false,
@@ -42,6 +43,16 @@ const viewer = new Viewer("cesiumContainer", {
 });
 viewer.resolutionScale = window.devicePixelRatio;
 // viewer.resolutionScale = 1;
+const vm = viewer.baseLayerPicker.viewModel.imageryProviderViewModels.find(vm =>
+  vm.name.toLowerCase().includes("arcgis") &&
+  vm.name.toLowerCase().includes("world") &&
+  vm.name.toLowerCase().includes("imagery")
+);
+
+const layer = await ImageryLayer.fromProviderAsync(vm.creationCommand());
+viewer.imageryLayers.removeAll();
+viewer.imageryLayers.add(layer);
+
 globalThis.cesiumViewer = viewer;
 
 const toolbar = new Toolbar();
