@@ -61,9 +61,9 @@ toolbar.register("Connections", connectionsIcon, "../button_overlay/tools/connec
 toolbar.register("Simulation Manager", simulationIcon, "../button_overlay/tools/simulation_manager.html", "../button_overlay/tools/simulation_manager.js");
 toolbar.register("Target Selector Manager", targetSelectorIcon, "../button_overlay/tools/target_selector_manager.html", "../button_overlay/tools/target_selector_manager.js");
 toolbar.register("Interception",
-    interceptionIcon,
-    "../button_overlay/tools/interception_panel.html",
-    "../button_overlay/tools/interception_panel.js",
+  interceptionIcon,
+  "../button_overlay/tools/interception_panel.html",
+  "../button_overlay/tools/interception_panel.js",
   {minimized: true, default_pos: "bottom: 16px; left: 80px;"},
 );
 toolbar.register("Bag Manager",
@@ -74,18 +74,18 @@ toolbar.register("Bag Manager",
 );
 
 toolbar.register(
-    "Debug Frames",
-    debugFramesIcon,
-    "../button_overlay/tools/debug_frames.html",
-    "../button_overlay/tools/debug_frames.js"
+  "Debug Frames",
+  debugFramesIcon,
+  "../button_overlay/tools/debug_frames.html",
+  "../button_overlay/tools/debug_frames.js"
 );
 
 // Change this line to use the correct filename
 toolbar.register(
-    "Track Filters",
-    filterIcon,
-    "../button_overlay/tools/track_class_filter_panel.html",
-    "../button_overlay/tools/track_filter_manager.js"  // Changed from track_filter.js
+  "Track Filters",
+  filterIcon,
+  "../button_overlay/tools/track_class_filter_panel.html",
+  "../button_overlay/tools/track_filter_manager.js"  // Changed from track_filter.js
 );
 
 const targetListWindow = document.querySelector('.tool-window[data-tool-id="target-list"]');
@@ -164,8 +164,8 @@ function loadStoredConnectionUrls() {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed
-        .map((entry) => (typeof entry?.url === "string" ? entry.url : null))
-        .filter((url) => typeof url === "string" && url.length > 0);
+      .map((entry) => (typeof entry?.url === "string" ? entry.url : null))
+      .filter((url) => typeof url === "string" && url.length > 0);
   } catch (error) {
     console.warn("Failed to load stored connections", error);
     return [];
@@ -274,15 +274,15 @@ function setupWebsocketConnection(url = wsUrl) {
   }, "CameraPoseParcel"));
 
   unsubscribers.push(connection.subscribe((message) => {
-        console.log("Received sim init msg");
-        const simulatorInfo = simulatorRenderer.handleSimulatorInitMessage(message);
-        if (simulatorInfo) {
-          console.log("Dispatching sim init event");
-          console.log(simulatorInfo)
-          globalThis.persistentAppParams.simulatorInfo = simulatorInfo;
-          appEvents.dispatchEvent(new CustomEvent("simulator-init", {detail: simulatorInfo}));
-        }
-      }, "SimulatorInit"
+      console.log("Received sim init msg");
+      const simulatorInfo = simulatorRenderer.handleSimulatorInitMessage(message);
+      if (simulatorInfo) {
+        console.log("Dispatching sim init event");
+        console.log(simulatorInfo)
+        globalThis.persistentAppParams.simulatorInfo = simulatorInfo;
+        appEvents.dispatchEvent(new CustomEvent("simulator-init", {detail: simulatorInfo}));
+      }
+    }, "SimulatorInit"
   ))
 
   unsubscribers.push(connection.subscribe((message) => {

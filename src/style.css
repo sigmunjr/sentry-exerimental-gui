@@ -623,16 +623,16 @@ body,
 
 .scenario-container,
 .parameter-selection-container {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .clear-interception-container {
-    display: flex;
-    flex-direction: row;
-    gap: 6px;
-    margin-top: 20px;
+  display: flex;
+  flex-direction: row;
+  gap: 6px;
+  margin-top: 20px;
 }
 
 .bag-start,
@@ -655,14 +655,14 @@ body,
 .save-selection,
 .reset-selection,
 .clear-interception-target,
-.clear-interceptor{
-    padding: 0.55rem 1rem;
-    border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(255, 255, 255, 0.07);
-    color: inherit;
-    cursor: pointer;
-    transition: background 0.2s ease, border-color 0.2s ease;
+.clear-interceptor {
+  padding: 0.55rem 1rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.07);
+  color: inherit;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
 }
 
 .bag-start:hover,
@@ -684,15 +684,15 @@ body,
 .close-configure-menu:hover,
 .save-selection:hover,
 .reset-selection:hover {
-    background: rgba(0, 153, 255, 0.25);
-    border-color: rgba(0, 153, 255, 0.45);
+  background: rgba(0, 153, 255, 0.25);
+  border-color: rgba(0, 153, 255, 0.45);
 }
 
 .simulation-toggle:disabled,
 .add-protect-area:disabled,
 .configure-selection-parameters:disabled {
-    cursor: progress;
-    opacity: 0.65;
+  cursor: progress;
+  opacity: 0.65;
 }
 
 .select-track:disabled,
@@ -701,24 +701,24 @@ body,
 .flag-track:disabled,
 .simulation-start:disabled,
 .simulation-pause:disabled,
-.simulation-stop:disabled{
+.simulation-stop:disabled {
   cursor: not-allowed;
   opacity: 0.65;
 }
 
 .simulation-status,
 .selector-status {
-    margin: 0;
-    font-size: 0.9rem;
-    color: rgba(240, 240, 240, 0.75);
+  margin: 0;
+  font-size: 0.9rem;
+  color: rgba(240, 240, 240, 0.75);
 }
 
 .track-panel-details {
-    margin: 0;
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: 0.25rem 1rem;
-    font-size: 0.95rem;
+  margin: 0;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  font-size: 0.95rem;
 }
 
 .track-panel-details dt {
