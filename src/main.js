@@ -19,6 +19,7 @@ import simulationIcon from "./assets/toolbar_icons/test_simulation.svg?raw";
 import debugFramesIcon from "./assets/toolbar_icons/debug_frames.svg?raw";
 import targetSelectorIcon from "./assets/toolbar_icons/desktop-svgrepo-com.svg?raw";
 import missionSetIcon from "./assets/toolbar_icons/mission_set.svg?raw";
+import bagIcon from "./assets/toolbar_icons/bag.svg?raw";
 import SimulatorRendering from "./cesium_layer/SimulatorRendering.js";
 import TargetSelectorRendering from "./cesium_layer/TargetSelectorRendering.js";
 
@@ -67,6 +68,12 @@ toolbar.register("Interception",
     "../button_overlay/tools/interception_panel.html",
     "../button_overlay/tools/interception_panel.js",
   {minimized: true, default_pos: "bottom: 16px; left: 80px;"},
+);
+toolbar.register("Bag Manager",
+  bagIcon,
+  "../button_overlay/tools/bag_manager.html",
+  "../button_overlay/tools/bag_manager.js",
+  {minimized: true, default_pos: "bottom: 80px; left: 80px;"},
 );
 
 toolbar.register(

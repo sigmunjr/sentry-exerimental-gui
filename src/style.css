@@ -606,6 +606,8 @@ body,
     margin-top: 20px;
 }
 
+.bag-start,
+.bag-stop,
 .simulation-toggle,
 .simulation-cancel,
 .simulation-start,
@@ -634,6 +636,8 @@ body,
     transition: background 0.2s ease, border-color 0.2s ease;
 }
 
+.bag-start:hover,
+.bag-stop:hover,
 .simulation-toggle:hover,
 .simulation-cancel:hover,
 .simulation-start:hover,
@@ -872,13 +876,15 @@ body,
   min-width: 250px;
 }
 
-.interception-panel {
+.interception-panel,
+.bag-manager {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
 }
 
-.interception-toggle-group {
+.interception-toggle-group,
+.bag-toggle-group {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
@@ -898,6 +904,16 @@ body,
     background 0.2s ease,
     border-color 0.2s ease,
     transform 0.1s ease;
+}
+
+.bag-toggle--start.is-active {
+  background: rgba(220, 53, 69, 0.4); /* red */
+  border-color: rgba(220, 53, 69, 0.9);
+}
+
+.bag-toggle--stop.is-active {
+  background: rgba(220, 53, 69, 0.4);
+  border-color: rgba(220, 53, 69, 0.9);
 }
 
 .interception-toggle--target.is-active {
@@ -1143,6 +1159,11 @@ body,
 button[title="Target Selector Manager"] .toolbar-icon svg {
   filter: invert(1);
 }
+
+button[title="Bag Manager"] .toolbar-icon svg {
+  filter: invert(1);
+}
+
 .tool-window.minimized {
   min-width: auto;
   min-height: auto;
@@ -1217,6 +1238,17 @@ button[title="Target Selector Manager"] .toolbar-icon svg {
   transition: background 0.2s, border-color 0.2s;
 }
 
+.minimized-bag-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 4px;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+
 .minimized-target-btn {
   width: 40px;
   height: 40px;
@@ -1228,19 +1260,23 @@ button[title="Target Selector Manager"] .toolbar-icon svg {
   transition: background 0.2s, border-color 0.2s;
 }
 
+.minimized-bag-btn:hover,
 .minimized-action-btn:hover,
 .minimized-target-btn:hover {
   background: rgba(255, 255, 255, 0.1);
 }
 
+.minimized-bag-btn.is-active,
 .minimized-action-btn.is-active,
 .minimized-target-btn.is-active {
   background: rgba(0, 153, 255, 0.2);
   border-color: rgba(0, 153, 255, 0.5);
 }
 
+.minimized-bag-btn img,
 .minimized-action-btn img,
 .minimized-target-btn img,
+.minimized-bag-btn svg,
 .minimized-action-btn svg,
 .minimized-target-btn svg {
   width: 100%;
