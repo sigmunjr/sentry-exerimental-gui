@@ -20,6 +20,26 @@ body,
   transition: border-color 0.3s ease, box-shadow 0.3s ease;
 }
 
+#sceneModeToggle {
+  position: absolute;
+  top: 40px;
+  right: 16px;
+  z-index: 200;
+  padding: 0.45rem 1.1rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: #f0f0f0;
+  background: rgba(24, 24, 24, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition:
+    background 0.2s ease,
+    border 0.2s ease,
+    transform 0.15s ease;
+}
+
 #jumpPlatformButton {
   position: absolute;
   right: 16px;
@@ -99,6 +119,15 @@ body,
 .half.south {
   border-top: 25px solid white;
   bottom: -25px;
+}
+
+#sceneModeToggle:hover {
+  background: rgba(0, 153, 255, 0.35);
+  border-color: rgba(0, 153, 255, 0.6);
+}
+
+#sceneModeToggle:active {
+  transform: translateY(1px);
 }
 
 #gui {
