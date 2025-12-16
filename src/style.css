@@ -22,7 +22,7 @@ body,
 
 #sceneModeToggle {
   position: absolute;
-  top: 40px;
+  top: 50px;
   right: 16px;
   z-index: 200;
   padding: 0.45rem 1.1rem;
@@ -40,6 +40,7 @@ body,
     transform 0.15s ease;
 }
 
+#activatePlatformsButton,
 #jumpPlatformButton {
   position: absolute;
   right: 16px;
@@ -59,16 +60,21 @@ body,
     transform 0.15s ease;
 }
 
-
-#jumpPlatformButton {
-  top: 110px;
+#activatePlatformsButton {
+  top: 85px;
 }
 
+#jumpPlatformButton {
+  top: 120px;
+}
+
+#activatePlatformsButton:hover,
 #jumpPlatformButton:hover {
   background: rgba(0, 153, 255, 0.35);
   border-color: rgba(0, 153, 255, 0.6);
 }
 
+#activatePlatformsButton:active,
 #jumpPlatformButton:active {
   transform: translateY(1px);
 }
