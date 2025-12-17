@@ -32,6 +32,11 @@ import TargetSelectorRendering from "./cesium_layer/TargetSelectorRendering.js";
 const viewer = new Viewer("cesiumContainer", {
   terrain: Terrain.NONE,
   baseLayerPicker: true,
+  //terrain: Terrain.fromWorldTerrain(),
+  geocoder: false,
+  homeButton: false,
+  sceneModePicker: false,
+  imageryProvider: new IonImageryProvider({assetId: 3}),
   vrButton: false,
   timeline: false,
   animation: false,
@@ -60,6 +65,7 @@ const targetListToolId = toolbar.register("Target List", targetListIcon, "../but
 toolbar.register("System Monitor", systemMonitorIcon, "../button_overlay/tools/system_monitor.html", "../button_overlay/tools/system_monitor.js");
 toolbar.register("Connections", connectionsIcon, "../button_overlay/tools/connections.html", "../button_overlay/tools/connections.js");
 toolbar.register("Simulation Manager", simulationIcon, "../button_overlay/tools/simulation_manager.html", "../button_overlay/tools/simulation_manager.js");
+toolbar.register("Map Layers", mapLayersIcon, "../button_overlay/tools/map_layers.html", "../button_overlay/tools/map_layers.js");
 toolbar.register("Target Selector Manager",
   targetSelectorIcon,
   "../button_overlay/tools/target_selector_manager.html",
