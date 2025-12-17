@@ -131,6 +131,7 @@ export default class InputMapping {
     if (event.metaKey) keyParts.push("meta");
     
     // Normalize key
+    if (!event.key) return;
     let key = event.key.toLowerCase();
     if (key === "control" || key === "shift" || key === "alt" || key === "meta") return;
     keyParts.push(key);
