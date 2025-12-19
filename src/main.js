@@ -98,27 +98,49 @@ if (targetListWindow) {
 const inputMapping = new InputMapping(defaultActionMap);
 globalThis.inputMapping = inputMapping;
 inputMapping.registerAction("log-track-selection", ({payload}) => {
-  /* There are now multiple actions that can be taken for each track such as selecting, clearing, flagging
-   * so don't automatically send to websocket
   if (payload) {
     // eslint-disable-next-line no-console
     console.info("Selected entity", payload?.id ?? payload?.name ?? payload);
-
-    if ((payload?.id ?? "").substring(0, 6) === "track-")
-    {
+    if ((payload?.id ?? "").substring(0, 6) === "track-" && activeWebsocket) {
       const track_id = payload.id.substring(6);
 
-      if (activeWebsocket)
-      {
-        activeWebsocket.send(JSON.stringify({type: "SelectTrack", id: track_id}));
+      let message = null;
+      const modeType = globalThis.selectionState.modeType;
+      const mode = globalThis.selectionState.mode;
+      if (!modeType || !mode) {
+        return;
+      }
+
+      if (modeType === "interception") {
+        if (mode === "interceptor") {
+          message = {type: "InterceptId", id: track_id};
+          console.log("Sending intercept id");
+        } else if (mode === "target") {
+          message = {type: "TargetId", id: track_id};
+          console.log("Sending target id");
+        }
+      } else if (modeType === "target-selection") {
+        if (mode === "target") {
+          message = {type: "SelectTrack", id: track_id};
+          console.log("Sending overwrite id");
+        } else if (mode === "nonhostile") {
+          message = {type: "NonHostileTrack", id: track_id};
+          console.log("Sending non-hostile id");
+        } else if (mode === "hostile") {
+          message = {type: "HostileTrack", id: track_id};
+          console.log("Sending hostile id");
+        }
+      }
+
+      if (message) {
+        try {
+          activeWebsocket.send(message);
+        } catch (error) {
+          console.warn("Failed to send selected track message", error);
+        }
       }
     }
   }
-  else
-  {
-    activeWebsocket.send(JSON.stringify({type: "SelectTrack", id: "no-track"}));
-  }
-   */
 });
 
 inputMapping.overrideMapping("cesium-entity-selected", "log-track-selection");
@@ -142,6 +164,10 @@ const debugFrameRenderer = new DebugFrameRendering(viewer, {events: appEvents});
 globalThis.debugFrameRenderer = debugFrameRenderer;
 globalThis.mapController = mapController;
 
+globalThis.selectionState = {
+  modeType: null,
+  mode: null
+};
 
 const persistentParams = {
   simulatorInfo: null,

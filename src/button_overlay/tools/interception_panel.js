@@ -9,10 +9,10 @@ function getWebsocket() {
 }
 
 function getInterceptionState() {
-  if (!globalThis.interceptionState) {
-    globalThis.interceptionState = {mode: null};
+  if (!globalThis.selectionState) {
+    globalThis.selectionState = {modeType: "interception", mode: null};
   }
-  return globalThis.interceptionState;
+  return globalThis.selectionState;
 }
 
 function loadStoredMode() {
@@ -44,6 +44,7 @@ function persistMode(mode) {
 function setInterceptionMode(nextMode) {
   const state = getInterceptionState();
   const mode = nextMode || null;
+  state.modeType = "interception";
   state.mode = mode;
 
   persistMode(mode);
@@ -52,12 +53,14 @@ function setInterceptionMode(nextMode) {
   if (events?.dispatchEvent) {
     events.dispatchEvent(
       new CustomEvent("interception-mode-changed", {
-        detail: {mode},
+        detail: {
+          modeType: "interception",
+          mode: mode
+        },
       }),
     );
   }
 }
-
 
 export default function initInterceptionPanel(container) {
   const modeLabelEl = container.querySelector(
@@ -73,7 +76,8 @@ export default function initInterceptionPanel(container) {
   const clearInterceptorBtn = container.querySelector("[data-clear-interceptor]");
 
   if (!buttons.length) {
-    return () => {};
+    return () => {
+    };
   }
 
   const inputMapping = globalThis.inputMapping;
@@ -83,6 +87,8 @@ export default function initInterceptionPanel(container) {
   if (inputMapping) {
     inputMapping.setContext(CONTEXT_NAME, true);
   }
+
+  const events = getAppEvents();
 
   function applyModeToUi(mode) {
     buttons.forEach((btn) => {
@@ -127,7 +133,10 @@ export default function initInterceptionPanel(container) {
     unregisterActions.push(
       inputMapping.registerAction("interception_panel.action.select_mode.interceptor", () => {
         const state = getInterceptionState();
-        const currentMode = state.mode || null;
+        let currentMode = null;
+        if (state.modeType === "interception") {
+          currentMode = state.mode || null;
+        }
         const nextMode = currentMode === "interceptor" ? null : "interceptor";
         setInterceptionMode(nextMode);
         applyModeToUi(nextMode);
@@ -137,7 +146,10 @@ export default function initInterceptionPanel(container) {
     unregisterActions.push(
       inputMapping.registerAction("interception_panel.action.select_mode.target", () => {
         const state = getInterceptionState();
-        const currentMode = state.mode || null;
+        let currentMode = null;
+        if (state.modeType === "interception") {
+          currentMode = state.mode || null;
+        }
         const nextMode = currentMode === "target" ? null : "target";
         setInterceptionMode(nextMode);
         applyModeToUi(nextMode);
@@ -161,13 +173,20 @@ export default function initInterceptionPanel(container) {
     } else {
       // Fallback legacy behavior
       const state = getInterceptionState();
-      const currentMode = state.mode || null;
+      let currentMode = null;
+      if (state.modeType === "interception") {
+        currentMode = state.mode || null;
+      }
       const nextMode = currentMode === btnMode ? null : btnMode;
       setInterceptionMode(nextMode);
       applyModeToUi(nextMode);
     }
   }
 
+  function handleModeChange(/*event*/) {
+    persistMode(null);
+    applyModeToUi(null);
+  }
   function handleClearTarget(event) {
     const websocket = getWebsocket();
     if (!websocket) {
@@ -201,13 +220,21 @@ export default function initInterceptionPanel(container) {
   }
 
   const storedMode = loadStoredMode();
-  const initialMode = storedMode || getInterceptionState().mode || null;
+  const initialState = getInterceptionState();
+  let initialMode = null;
+  if (initialState.modeType === "interception") {
+    initialMode = initialState.mode;
+  } else {
+    initialMode = storedMode;
+  }
+
   if (initialMode) {
     setInterceptionMode(initialMode);
   } else {
     applyModeToUi(null);
   }
 
+  events.addEventListener("target-selection-mode-changed", handleModeChange);
   buttons.forEach((btn) => {
     btn.addEventListener("click", handleToggleClick);
   });
@@ -222,6 +249,7 @@ export default function initInterceptionPanel(container) {
       inputMapping.setContext(CONTEXT_NAME, false);
       unregisterActions.forEach(unsub => unsub());
     }
+    events.removeEventListener("target-selection-mode-changed", handleModeChange);
     buttons.forEach((btn) => {
       btn.removeEventListener("click", handleToggleClick);
     });

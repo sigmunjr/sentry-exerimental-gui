@@ -1,4 +1,12 @@
-import {Cartographic, Math as CesiumMath, ScreenSpaceEventHandler, ScreenSpaceEventType, CallbackProperty, Color, defined} from "cesium";
+import {
+  Cartographic,
+  Math as CesiumMath,
+  ScreenSpaceEventHandler,
+  ScreenSpaceEventType,
+  CallbackProperty,
+  Color,
+  defined
+} from "cesium";
 
 function getViewer() {
   return globalThis.cesiumViewer;
@@ -6,6 +14,13 @@ function getViewer() {
 
 function getAppEvents() {
   return globalThis.appEvents;
+}
+
+function loadManuallySelectedTrack() {
+  if (!globalThis.persistentAppParams.manuallySelectedTrack) {
+    return null;
+  }
+  return globalThis.persistentAppParams.manuallySelectedTrack;
 }
 
 function loadProtectArea() {
@@ -28,6 +43,32 @@ function resetTargetSelectorParams() {
 
 function getWebsocket() {
   return globalThis.websocketConnection;
+}
+
+function getTargetSelectionState() {
+  if (!globalThis.selectionState) {
+    globalThis.selectionState = {modeType: "target-selection", mode: null};
+  }
+  return globalThis.selectionState;
+}
+
+function setSelectionMode(nextMode) {
+  const state = getTargetSelectionState();
+  const mode = nextMode || null;
+  state.modeType = "target-selection";
+  state.mode = mode;
+
+  const events = getAppEvents();
+  if (events?.dispatchEvent) {
+    events.dispatchEvent(
+      new CustomEvent("target-selection-mode-changed", {
+        detail: {
+          modeType: "target-selection",
+          mode: mode
+        },
+      }),
+    );
+  }
 }
 
 function pickCartographic(viewer, position) {
@@ -57,6 +98,34 @@ function toDegrees(cartographic) {
 }
 
 export default function initTargetSelectorManager(container) {
+  const modeLabelEl = container.querySelector(
+    "[data-target-selection-status-label]",
+  );
+  const modeLightEl = container.querySelector(
+    "[data-target-selection-status-light]",
+  );
+  const buttons = Array.from(
+    container.querySelectorAll("[data-select-mode]"),
+  )
+  if (!buttons.length) {
+    return () => {
+    };
+  }
+  // const selectTrackBtn = container.querySelector("[data-select-track]");
+  const resetSortBtn = container.querySelector("[data-reset-sort]");
+  // const clearTrackBtn = container.querySelector("[data-clear-track]");
+  // const flagTrackBtn = container.querySelector("[data-flag-track]");
+  const manualTrackEl = container.querySelector("[data-manually-chosen-track]");
+  let manuallySelectedTrack = loadManuallySelectedTrack()
+  if (manuallySelectedTrack) {
+    manualTrackEl.textContent = "Manually selected " + manuallySelectedTrack;
+    resetSortBtn.disabled = false;
+  } else {
+    resetSortBtn.disabled = true;
+  }
+
+  // Some input mapping stuff
+
   // Protect area:
   const addAreaBtn = container.querySelector("[data-add-area]");
   const cancelAreaBtn = container.querySelector("[data-area-cancel]");
@@ -87,19 +156,22 @@ export default function initTargetSelectorManager(container) {
 
   if (savedParametersStruct) {
     reconfigureBtn.hidden = false;
-  }
-  else {
+  } else {
     addAreaBtn.hidden = true;
     setStatus("Check connection status");
   }
 
   let parameterSelection = null;
 
-  if (!addAreaBtn || !cancelAreaBtn || !removeAreaBtn || !resetAreaBtn ||
-      !reconfigureBtn || !cancelReconfigureBtn || !saveSelectionBtn ||
-      !parametersEl || !statusEl) {
+  if (!manualTrackEl || !resetSortBtn || !addAreaBtn || !cancelAreaBtn || !removeAreaBtn || !resetAreaBtn ||
+    !reconfigureBtn || !cancelReconfigureBtn || !saveSelectionBtn ||
+    !parametersEl || !statusEl) {
     throw new Error("Simulation manager missing required elements");
   }
+
+  // selectTrackBtn.disabled = true;
+  // clearTrackBtn.disabled = true;
+  // flagTrackBtn.disabled = true;
 
   if (!viewer) {
     statusEl.textContent = "Viewer unavailable.";
@@ -115,6 +187,47 @@ export default function initTargetSelectorManager(container) {
     statusEl.textContent = message;
   }
 
+  function applyModeToUi(mode) {
+    buttons.forEach((btn) => {
+      const btnMode = btn.dataset.selectMode;
+      if (!btnMode) return;
+      if (mode && btnMode === mode) {
+        btn.classList.add("is-active");
+      } else {
+        btn.classList.remove("is-active");
+      }
+    });
+
+    if (modeLightEl) {
+      modeLightEl.classList.remove(
+        "is-target",
+        "is-nonhostile",
+        "is-hostile",
+        "is-off"
+      );
+      if (mode === "target") {
+        modeLightEl.classList.add("is-target");
+      } else if (mode === "nonhostile") {
+        modeLightEl.classList.add("is-nonhostile");
+      } else if (mode === "hostile") {
+        modeLightEl.classList.add("is-hostile");
+      } else {
+        modeLightEl.classList.add("is-off");
+      }
+    }
+
+    if (modeLabelEl) {
+      if (mode === "target") {
+        modeLabelEl.textContent = "Select Target";
+      } else if (mode === "nonhostile") {
+        modeLabelEl.textContent = "Mark as non-hostile";
+      } else if (mode === "hostile") {
+        modeLabelEl.textContent = "Mark as hostile";
+      } else {
+        modeLabelEl.textContent = "Off";
+      }
+    }
+  }
 
   function createConfigurationMenu(parameterStruct) {
     parametersEl.innerHTML = "";
@@ -187,6 +300,26 @@ export default function initTargetSelectorManager(container) {
     }
   }
 
+  function handleToggleClick(event) {
+    // console.log("Handling toggle click");
+    const button = event.currentTarget;
+    if (!button) return;
+    const btnMode = button.dataset.selectMode;
+    if (!btnMode) return;
+    // console.log("Got button mode");
+    const state = getTargetSelectionState();
+    let currentMode = null;
+    if (state.modeType === "target-selection") {
+      currentMode = state.mode || null;
+    }
+    const nextMode = currentMode === btnMode ? null : btnMode;
+    setSelectionMode(nextMode);
+    applyModeToUi(nextMode);
+  }
+
+  function handleModeChange(/*event*/) {
+    applyModeToUi(null);
+  }
   // Function for sending the protect area - should be triggered after pressing add area button followed by a right
   // mouse press. Before actually sending to simulator, have some check that there are at least three non-collinear
   // points. Then find convex hull and send that to simulator/sentry
@@ -198,7 +331,7 @@ export default function initTargetSelectorManager(container) {
       return;
     }
     areaVertices.push(toDegrees(cartographic));
-    if (activeWorldVertices.length === 0){
+    if (activeWorldVertices.length === 0) {
       activeWorldVertices.push(worldPos);
       activeWorldVertices.push(worldPos); // Placeholder for current mouse position
       const dynamicPositions = new CallbackProperty(() => {
@@ -223,7 +356,7 @@ export default function initTargetSelectorManager(container) {
     if (activeWorldVertices.length < 2) return;
     if (viewer.scene.pickPositionSupported) {
       const newPosition = viewer.scene.pickPosition(event.endPosition);
-      if (defined(newPosition)){
+      if (defined(newPosition)) {
         activeWorldVertices[activeWorldVertices.length - 1] = newPosition;
       }
     }
@@ -409,6 +542,10 @@ export default function initTargetSelectorManager(container) {
     resetParameterSelectionBtn.hidden = true;
   }
 
+  events.addEventListener("interception-mode-changed", handleModeChange)
+  buttons.forEach((btn) => {
+    btn.addEventListener("click", handleToggleClick);
+  })
   // Handle incoming messages
   events.addEventListener("target-selector-params", handleSelectorParams);
   events.addEventListener("target-selector-area", handleProtectArea);
@@ -440,6 +577,9 @@ export default function initTargetSelectorManager(container) {
       areaHandler.destroy();
       areaHandler = null;
     }
+    buttons.forEach((btn) => {
+      btn.removeEventListener("click", handleToggleClick);
+    });
   };
 
 }
