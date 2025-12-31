@@ -55,13 +55,11 @@ function getOverrideForClass(overrides, className) {
 
 function getIconDescriptorForTrack(track, interceptorId, targetId) {
   let className;
-  if (track.trackId === interceptorId){
+  if (track.trackId === interceptorId) {
     className = "interceptor";
-  }
-  else if (track.trackId === targetId) {
+  } else if (track.trackId === targetId) {
     className = "target";
-  }
-  else{
+  } else {
     className = normaliseClassName(track?.className) || "clutter";
   }
   const {missionSet, overrides} = getMissionSetContext();
@@ -90,8 +88,8 @@ function getIconDescriptorForTrack(track, interceptorId, targetId) {
 
   if (!descriptor) {
     const fallback = className
-        ? getIconDescriptorByKey(className, track?.label)
-        : getTargetIconDescriptor(track?.label || "");
+      ? getIconDescriptorByKey(className, track?.label)
+      : getTargetIconDescriptor(track?.label || "");
     descriptor = {
       kind: "raw",
       value: fallback?.raw ?? "",
@@ -222,13 +220,13 @@ export default function initTargetList(container) {
     const classId = CLASS_NAME_TO_ID[className];
     const classification = getRendererClassification(track.trackId);
     const normalizedClassification = typeof classification === "string"
-        ? CLASS_NAME_TO_ID[normaliseClassName(classification)] ?? normaliseClassName(classification)
-        : classification;
+      ? CLASS_NAME_TO_ID[normaliseClassName(classification)] ?? normaliseClassName(classification)
+      : classification;
 
     return (
-        setHas(state.visibleClasses, classId) ||
-        setHas(state.visibleClasses, className) ||
-        setHas(state.visibleClasses, normalizedClassification)
+      setHas(state.visibleClasses, classId) ||
+      setHas(state.visibleClasses, className) ||
+      setHas(state.visibleClasses, normalizedClassification)
     );
   }
 
@@ -250,7 +248,6 @@ export default function initTargetList(container) {
     const frag = document.createDocumentFragment();
 
     visibleTracks.forEach((track) => {
-      //console.log(track, "track")
       const li = document.createElement("li");
       li.className = "target-list-row";
 
@@ -271,7 +268,7 @@ export default function initTargetList(container) {
       if (iconDesc?.kind === "url") {
         const img = document.createElement("img");
         img.src = iconDesc.value;
-        if (track.trackId === targetId){
+        if (track.trackId === targetId) {
           img.style.transform = "scale(1.3)";
         }
         img.alt = iconAlt;
@@ -305,7 +302,7 @@ export default function initTargetList(container) {
       const velocityValue = Number.isFinite(track.velocity) ? track.velocity : null;
       const velocityEl = document.createElement("span");
       velocityEl.className = "target-list-vel-item";
-      velocityEl.textContent = velocityValue !== null ? `Velocity: ${Math.round(velocityValue*10)/10} m/s` : "Velocity: —";
+      velocityEl.textContent = velocityValue !== null ? `Velocity: ${Math.round(velocityValue * 10) / 10} m/s` : "Velocity: —";
       velocityEl.title = "Velocity";
 
       telemetryCol.appendChild(rangeEl);
@@ -366,7 +363,7 @@ export default function initTargetList(container) {
           rangeEl.textContent = `Range: ${Math.round(rangeValue)} m`;
         }
         if (velocityValue) {
-          velocityEl.textContent = `Velocity: ${Math.round(velocityValue*10)/10} m/s`;
+          velocityEl.textContent = `Velocity: ${Math.round(velocityValue * 10) / 10} m/s`;
         }
       });
     }, 150);
@@ -425,13 +422,6 @@ export default function initTargetList(container) {
       return; // structure unchanged; ages will still tick via timer
     }
     state.tracks = mappedTracks;
-    // if (selectedTrackIsDead()){
-    //   TODO: Can dispatch event to update state of target_selector_manager
-    //   manuallySelectedTrack = null;
-    //   globalThis.persistentAppParams.manuallySelectedTrack = null;
-    //   manualTrackEl.textContent = "Automatically sorting tracks";
-    //   resetSortBtn.disabled = true;
-    // }
     render();
   }
 
@@ -449,219 +439,45 @@ export default function initTargetList(container) {
     render();
   }
 
-  // function selectedTrackIsDead(){
-  //   if (manuallySelectedTrack){
-  //     for (let track of state.tracks){
-  //       if (track.id === manuallySelectedTrack){
-  //         return false;
-  //       }
-  //     }
-  //     return true;
-  //   }
-  //   return false;
-  // }
-
   function handleMissionSetChanged() {
     ICON_CACHE.clear();
     render();
   }
 
-  // function sendInterceptId(trackId) {
-  //   const websocket = getWebsocket();
-  //   if (!websocket) {
-  //     return;
-  //   }
-  //   const payload = {
-  //     type: "InterceptId",
-  //     id: trackId
-  //   };
-  //   try {
-  //     websocket.send(payload);
-  //   } catch (error) {
-  //     console.error("Failed to send interceptor id", error);
-  //   }
-  // }
-
-  // function sendTargetId(trackId) {
-  //   const websocket = getWebsocket();
-  //   if (!websocket) {
-  //     return;
-  //   }
-  //   const payload = {
-  //     type: "TargetId",
-  //     id: trackId
-  //   };
-  //   try {
-  //     websocket.send(payload);
-  //   } catch (error) {
-  //     console.error("Failed to send target id", error);
-  //   }
-  // }
-
   function handleSelectionChanged(entity) {
-    // TODO: Logic below can likely be fully removed
-    // When selection changed, the only thing that should change is related to the viewer
-    // Logic for actually sending things over websocket is in main
     const selectedId = entity?.id;
-    // let noTrackIdSelected = true;
     listEl.querySelectorAll(".target-list-item").forEach((item) => {
       if (item.dataset.entityId === selectedId) {
-        // selectedTrackId = selectedId.replace('track-', '');
         item.classList.add("selected");
-        // noTrackIdSelected = false;
-        // if (interceptionMode === "interceptor"){
-        //   sendInterceptId(selectedTrackId);
-        // }
-        // else if (interceptionMode === "target")
-        // {
-        //   sendTargetId(selectedTrackId);
-        // }
-        // else {
-        //   selectTrackBtn.disabled = false;
-        //   clearTrackBtn.disabled = false;
-        //   flagTrackBtn.disabled = false;
-        // }
       } else item.classList.remove("selected");
     });
-    // if (noTrackIdSelected) {
-    //   selectedTrackId = null;
-    //   selectTrackBtn.disabled = true;
-    //   clearTrackBtn.disabled = true;
-    //   flagTrackBtn.disabled = true;
-    // }
 
     if (viewer && viewer.trackedEntity !== entity) {
       viewer.trackedEntity = null;
     }
   }
 
-  // function handleSelectTrack(event) {
-  //   if (selectTrackBtn.disabled) {
-  //     return;
-  //   }
-  //   if (selectedTrackId) {
-  //     const websocket = getWebsocket();
-  //     if (!websocket) {
-  //       return;
-  //     }
-  //     const payload = {
-  //       type: "SelectTrack",
-  //       id: selectedTrackId
-  //     };
-  //     try {
-  //       websocket.send(payload);
-  //       manuallySelectedTrack = selectedTrackId;
-  //       globalThis.persistentAppParams.manuallySelectedTrack = manuallySelectedTrack;
-  //       manualTrackEl.textContent = "Manually selected " + selectedTrackId;
-  //       resetSortBtn.disabled = false;
-  //     } catch (error) {
-  //       console.error("Failed to send manual sorting command", error);
-  //     }
-  //   }
-  // }
-
-  // function handleResetSort(event) {
-  //   if (resetSortBtn.disabled) {
-  //     return;
-  //   }
-  //   const websocket = getWebsocket();
-  //   if (!websocket) {
-  //     console.log("handleResetSort: No websocket connection available");
-  //     return;
-  //   }
-  //   const payload = {
-  //     type: "RestartAutomaticSort",
-  //   }
-  //   try {
-  //     websocket.send(payload);
-  //     manuallySelectedTrack = null;
-  //     globalThis.persistentAppParams.manuallySelectedTrack = null;
-  //     resetSortBtn.disabled = true;
-  //     manualTrackEl.textContent = "Automatically sorting tracks";
-  //   } catch (error) {
-  //     console.error("Failed to restart automatic sorting", error);
-  //   }
-  // }
-
-  // function handleClearTrack(event) {
-  //   if (clearTrackBtn.disabled || !selectedTrackId) {
-  //     return;
-  //   }
-  //   //console.log(selectedTrackId, "Cleared track")
-  //   const websocket = getWebsocket();
-  //   if (!websocket) {
-  //     console.log("handleClearTrack: No websocket connection available");
-  //     return;
-  //   }
-  //   const payload = {
-  //     type: "NonHostileTrack",
-  //     id: selectedTrackId,
-  //   }
-  //   try {
-  //     websocket.send(payload);
-  //   } catch (error) {
-  //     console.error("Failed to clear track", error);
-  //   }
-  // }
-
-  // function handleFlagTrack(event) {
-  //   if (flagTrackBtn.disabled || !selectedTrackId) {
-  //     return;
-  //   }
-  //   //console.log(selectedTrackId, "Flagged track")
-  //   const websocket = getWebsocket();
-  //   if (!websocket) {
-  //     console.log("handleClearTrack: No websocket connection available");
-  //     return;
-  //   }
-  //   const payload = {
-  //     type: "HostileTrack",
-  //     id: selectedTrackId,
-  //   }
-  //   try {
-  //     websocket.send(payload);
-  //   } catch (error) {
-  //     console.error("Failed to clear track", error);
-  //   }
-  // }
-
   function handleClick(event) {
     const item = event.target.closest(".target-list-item");
     if (!item) {
-      // selectTrackBtn.disabled = true;
-      // clearTrackBtn.disabled = true;
-      // flagTrackBtn.disabled = true;
       return;
     }
     const entityId = item.dataset.entityId;
     const trackId = item.dataset.trackId;
     if (!entityId || !viewer || !viewer.entities || !trackId) {
-      // selectTrackBtn.disabled = true;
-      // clearTrackBtn.disabled = true;
-      // flagTrackBtn.disabled = true;
       return;
     }
 
     const entity = viewer.entities.getById(entityId);
     if (entity) {
-      // selectedTrackId = trackId;
-      // if (interceptionMode !== "target" && interceptionMode !== "interceptor") {
-      //   // selectTrackBtn.disabled = false;
-      //   // clearTrackBtn.disabled = false;
-      //   // flagTrackBtn.disabled = false;
-      // }
-
       const now = Date.now();
-      if (viewer.selectedEntity === entity && timeEntitySelected && now - timeEntitySelected < 500){
+      if (viewer.selectedEntity === entity && timeEntitySelected && now - timeEntitySelected < 500) {
         viewer.trackedEntity = entity;
-      } else if (viewer.selectedEntity !== entity){
+      } else if (viewer.selectedEntity !== entity) {
         viewer.selectedEntity = entity;
       }
       timeEntitySelected = now;
     } else {
-      // selectTrackBtn.disabled = true;
-      // clearTrackBtn.disabled = true;
-      // flagTrackBtn.disabled = true;
       console.warn(`Entity for track ${trackId} not found`);
     }
   }
@@ -673,27 +489,7 @@ export default function initTargetList(container) {
     }
   }
 
-  // function handleModeChange(event) {
-  //   selectionState.modeType = event.detail?.modeType;
-  //   selectionState.mode = event.detail?.mode;
-  //   interceptionMode = event.detail?.mode;
-  //   if (event.detail?.mode != null) {
-  //     selectTrackBtn.disabled = true;
-  //     clearTrackBtn.disabled = true;
-  //     flagTrackBtn.disabled = true;
-  //     resetSortBtn.disabled = true;
-  //     viewer.trackedEntity = null;
-  //     return;
-  //   }
-  //   resetSortBtn.disabled = !manuallySelectedTrack;
-  // }
-
   render();
-
-  // selectTrackBtn.addEventListener("click", handleSelectTrack);
-  // resetSortBtn.addEventListener("click", handleResetSort);
-  // clearTrackBtn.addEventListener("click", handleClearTrack);
-  // flagTrackBtn.addEventListener("click", handleFlagTrack);
 
   listEl.addEventListener("click", handleClick);
   events.addEventListener("tracker-state", handleTrackerState);
@@ -701,8 +497,6 @@ export default function initTargetList(container) {
   events.addEventListener("interception-state", handleInterceptionStates);
   events.addEventListener("mission-set-changed", handleMissionSetChanged);
   events.addEventListener("track-filter-changed", handleFilterChange);
-  // events.addEventListener("selection-mode-changed", handleModeChange);
-
 
   const selectionListener = viewer?.selectedEntityChanged;
   if (selectionListener?.addEventListener) {
@@ -713,17 +507,12 @@ export default function initTargetList(container) {
   return () => {
     stopAgeUpdater();
     stopRangeAngVelUpdater();
-    // selectTrackBtn.removeEventListener("click", handleSelectTrack);
-    // resetSortBtn.removeEventListener("click", handleResetSort);
-    // clearTrackBtn.removeEventListener("click", handleClearTrack);
-    // flagTrackBtn.removeEventListener("click", handleFlagTrack);
     listEl.removeEventListener("click", handleClick);
     if (events?.removeEventListener) {
       events.removeEventListener("tracker-state", handleTrackerState);
       events.removeEventListener("interception-state", handleInterceptionStates);
       events.removeEventListener("track-filter-changed", handleFilterChange);
       events.removeEventListener("mission-set-changed", handleMissionSetChanged);
-      // events.removeEventListener("interception-mode-changed", handleModeChange);
       events.removeEventListener("clear-tracker-state", handleClearTrackerState);
     }
     if (selectionListener?.removeEventListener) {

@@ -111,10 +111,7 @@ export default function initTargetSelectorManager(container) {
     return () => {
     };
   }
-  // const selectTrackBtn = container.querySelector("[data-select-track]");
   const resetSortBtn = container.querySelector("[data-reset-sort]");
-  // const clearTrackBtn = container.querySelector("[data-clear-track]");
-  // const flagTrackBtn = container.querySelector("[data-flag-track]");
   const manualTrackEl = container.querySelector("[data-manually-chosen-track]");
   let manuallySelectedTrack = loadManuallySelectedTrack()
   if (manuallySelectedTrack) {
@@ -229,6 +226,7 @@ export default function initTargetSelectorManager(container) {
     }
   }
 
+  // TODO: Add Minimized version of Target Manager
   function createConfigurationMenu(parameterStruct) {
     parametersEl.innerHTML = "";
     parameterSelection = {};
