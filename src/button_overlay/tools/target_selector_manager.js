@@ -118,6 +118,13 @@ export default function initTargetSelectorManager(container) {
     return () => {
     };
   }
+
+  const inputMapping = globalThis.inputMapping;
+  const CONTEXT_NAME = "target_selection_panel.active";
+  if (inputMapping) {
+    inputMapping.setContext(CONTEXT_NAME, true);
+  }
+
   const manualTrackEl = container.querySelector("[data-manually-chosen-track]");
   let manuallySelectedTrack = loadManuallySelectedTrack()
   if (manuallySelectedTrack) {
@@ -233,7 +240,48 @@ export default function initTargetSelectorManager(container) {
     }
   }
 
-  // TODO: Add Minimized version of Target Manager
+  const unregisterActions = [];
+  if (inputMapping) {
+    unregisterActions.push(
+      inputMapping.registerAction("target_selection_panel.action.select_mode.target", () => {
+        const state = getTargetSelectionState();
+        let currentMode = null;
+        if (state.modeType === "target-selection") {
+          currentMode = state.mode || null;
+        }
+        const nextMode = currentMode === "target" ? null : "target";
+        setSelectionMode(nextMode);
+        applyModeToUi(nextMode);
+      })
+    );
+
+    unregisterActions.push(
+      inputMapping.registerAction("target_selection_panel.action.select_mode.hostile", () => {
+        const state = getTargetSelectionState();
+        let currentMode = null;
+        if (state.modeType === "target-selection") {
+          currentMode = state.mode || null;
+        }
+        const nextMode = currentMode === "hostile" ? null : "hostile";
+        setSelectionMode(nextMode);
+        applyModeToUi(nextMode);
+      })
+    );
+
+    unregisterActions.push(
+      inputMapping.registerAction("target_selection_panel.action.select_mode.nonhostile", () => {
+        const state = getTargetSelectionState();
+        let currentMode = null;
+        if (state.modeType === "target-selection") {
+          currentMode = state.mode || null;
+        }
+        const nextMode = currentMode === "nonhostile" ? null : "nonhostile";
+        setSelectionMode(nextMode);
+        applyModeToUi(nextMode);
+      })
+    );
+  }
+
   function createConfigurationMenu(parameterStruct) {
     parametersEl.innerHTML = "";
     parameterSelection = {};
@@ -595,6 +643,11 @@ export default function initTargetSelectorManager(container) {
   resetParameterSelectionBtn.addEventListener("click", resetConfiguration);
 
   return () => {
+    if (inputMapping) {
+      inputMapping.setContext(CONTEXT_NAME, false);
+      unregisterActions.forEach(unsub => unsub());
+    }
+
     addAreaBtn.removeEventListener("click", startAreaListening);
     cancelAreaBtn.removeEventListener("click", cancelAreaListening);
     removeAreaBtn.removeEventListener("click", removeArea);
