@@ -1452,7 +1452,8 @@ button[title="Bag Manager"] .toolbar-icon svg {
   transition: background 0.2s, border-color 0.2s;
 }
 
-.minimized-bag-btn {
+.minimized-bag-btn,
+.minimized-reset-btn {
   width: 40px;
   height: 40px;
   border-radius: 50%;
@@ -1475,6 +1476,7 @@ button[title="Bag Manager"] .toolbar-icon svg {
 }
 
 .minimized-bag-btn:hover,
+.minimized-reset-btn:hover,
 .minimized-action-btn:hover,
 .minimized-target-btn:hover {
   background: rgba(255, 255, 255, 0.1);
@@ -1488,9 +1490,11 @@ button[title="Bag Manager"] .toolbar-icon svg {
 }
 
 .minimized-bag-btn img,
+.minimized-reset-btn img,
 .minimized-action-btn img,
 .minimized-target-btn img,
 .minimized-bag-btn svg,
+.minimized-reset-btn svg,
 .minimized-action-btn svg,
 .minimized-target-btn svg {
   width: 100%;

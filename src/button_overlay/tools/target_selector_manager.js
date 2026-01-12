@@ -111,15 +111,22 @@ export default function initTargetSelectorManager(container) {
     return () => {
     };
   }
-  const resetSortBtn = container.querySelector("[data-reset-sort]");
+  const resetSortBtns = Array.from(
+    container.querySelectorAll("[data-reset-sort]"),
+  );
+  if (!resetSortBtns.length) {
+    return () => {
+    };
+  }
   const manualTrackEl = container.querySelector("[data-manually-chosen-track]");
   let manuallySelectedTrack = loadManuallySelectedTrack()
   if (manuallySelectedTrack) {
     manualTrackEl.textContent = "Manually selected " + manuallySelectedTrack;
-    resetSortBtn.disabled = false;
-  } else {
-    resetSortBtn.disabled = true;
+    // resetSortBtn.disabled = false;
   }
+  // } else {
+  //   resetSortBtn.disabled = true;
+  // }
 
   // Some input mapping stuff
 
@@ -160,7 +167,7 @@ export default function initTargetSelectorManager(container) {
 
   let parameterSelection = null;
 
-  if (!manualTrackEl || !resetSortBtn || !addAreaBtn || !cancelAreaBtn || !removeAreaBtn || !resetAreaBtn ||
+  if (!manualTrackEl || !addAreaBtn || !cancelAreaBtn || !removeAreaBtn || !resetAreaBtn ||
     !reconfigureBtn || !cancelReconfigureBtn || !saveSelectionBtn ||
     !parametersEl || !statusEl) {
     throw new Error("Simulation manager missing required elements");
@@ -314,6 +321,28 @@ export default function initTargetSelectorManager(container) {
     setSelectionMode(nextMode);
     applyModeToUi(nextMode);
   }
+
+  function handleResetSort(/*event*/) {
+    // Could potentially exit selection mode when reset sort is pressed
+    const websocket = getWebsocket();
+    if (!websocket) {
+      console.log("handleResetSort: No websocket connection available");
+      return;
+    }
+    const payload = {
+      type: "RestartAutomaticSort",
+    }
+    try {
+      websocket.send(payload);
+      console.log("handleResetSort: sent reset sort");
+      manuallySelectedTrack = null;
+      globalThis.persistentAppParams.manuallySelectedTrack = null;
+      manualTrackEl.textContent = "Automatically sorting tracks";
+    } catch (error) {
+      console.error("Failed to restart automatic sorting", error);
+    }
+
+    }
 
   function handleModeChange(/*event*/) {
     applyModeToUi(null);
@@ -544,6 +573,10 @@ export default function initTargetSelectorManager(container) {
   buttons.forEach((btn) => {
     btn.addEventListener("click", handleToggleClick);
   })
+
+  resetSortBtns.forEach(btn => {
+    btn.addEventListener("click", handleResetSort);
+  });
   // Handle incoming messages
   events.addEventListener("target-selector-params", handleSelectorParams);
   events.addEventListener("target-selector-area", handleProtectArea);

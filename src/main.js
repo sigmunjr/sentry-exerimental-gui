@@ -59,7 +59,12 @@ const targetListToolId = toolbar.register("Target List", targetListIcon, "../but
 toolbar.register("System Monitor", systemMonitorIcon, "../button_overlay/tools/system_monitor.html", "../button_overlay/tools/system_monitor.js");
 toolbar.register("Connections", connectionsIcon, "../button_overlay/tools/connections.html", "../button_overlay/tools/connections.js");
 toolbar.register("Simulation Manager", simulationIcon, "../button_overlay/tools/simulation_manager.html", "../button_overlay/tools/simulation_manager.js");
-toolbar.register("Target Selector Manager", targetSelectorIcon, "../button_overlay/tools/target_selector_manager.html", "../button_overlay/tools/target_selector_manager.js");
+toolbar.register("Target Selector Manager",
+  targetSelectorIcon,
+  "../button_overlay/tools/target_selector_manager.html",
+  "../button_overlay/tools/target_selector_manager.js",
+  {minimized: true, default_pos: "bottom: 144px; left: 80px;"},
+);
 toolbar.register("Interception",
   interceptionIcon,
   "../button_overlay/tools/interception_panel.html",
