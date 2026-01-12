@@ -99,6 +99,72 @@ function ensureCorners(container) {
   });
 }
 
+function ensureModeOverlay(container) {
+  if (container.querySelector('.mode-overlay')) return;
+  const overlay = document.createElement('div');
+  overlay.className = 'mode-overlay';
+  overlay.innerHTML = `
+    <div class="mode-overlay-status-light"></div>
+    <div class="mode-overlay-status-label"></div>
+  `;
+
+  container.appendChild(overlay);
+}
+
+function addModeOverlay(modeType, mode) {
+  console.log("Attempting to add overlay");
+  const container = document.getElementById("cesiumContainer");
+  if (container) {
+    ensureModeOverlay(container);
+    console.log("Overlay is ensured");
+    const overlay = container.querySelector('.mode-overlay');
+    const light = overlay.querySelector('.mode-overlay-status-light');
+    const text = overlay.querySelector('.mode-overlay-status-label');
+
+    light.classList.remove(
+      "is-interceptor-target",
+      "is-interceptor",
+      "is-off",
+      "is-target",
+      "is-hostile",
+      "is-nonhostile"
+    );
+
+    let lightColor = null;
+    let label = null;
+
+    if (modeType === "interception") {
+      if (mode === "interceptor") {
+        light.classList.add("is-interceptor");
+        label = "Select Interceptor"
+      } else if (mode === "target") {
+        light.classList.add("is-interceptor-target");
+        label = "Select Interceptor Target";
+      }
+    } else if (modeType === "target-selection") {
+      if (mode === "target") {
+        light.classList.add("is-target");
+        label = "Select Target";
+      } else if (mode === "nonhostile") {
+        light.classList.add("is-nonhostile");
+        label = "Mark Non-Hostile";
+      } else if (mode === "hostile") {
+        light.classList.add("is-hostile");
+        label = "Mark Hostile";
+      }
+    }
+
+    if (label) {
+      text.textContent = "Mode: " + label;
+      overlay.classList.add("mode-overlay-visible");
+    } else {
+      console.log("Remove overlay");
+      overlay.classList.remove("mode-overlay-visible");
+    }
+
+  }
+}
+
 function setCornerBrackets(color) {
   resetBorder();
   const container = document.getElementById("cesiumContainer");
@@ -413,6 +479,7 @@ export default class TrackRendering {
         setCornerBrackets("red");
       }
     }
+    addModeOverlay(modeType, mode);
     this.overwriteTrackBorder = overWriteBorder;
   }
 
@@ -421,6 +488,7 @@ export default class TrackRendering {
     const modeType = event?.detail?.modeType;
     const mode = event?.detail?.mode;
     if (!modeType || !mode) {
+      addModeOverlay(null, null);
       this.resetMapBorder();
     } else {
       // console.log("Trying to handle change");

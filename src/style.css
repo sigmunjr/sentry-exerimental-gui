@@ -1140,6 +1140,68 @@ body,
   border-color: rgba(0, 123, 255, 0.95);
 }
 
+.mode-overlay {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 13px;
+
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.mode-overlay-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.mode-overlay-status-light {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  background: transparent;
+}
+
+.mode-overlay-status-light.is-interceptor {
+  background: rgba(0, 123, 255, 0.4);
+  border-color: rgba(0, 123, 255, 0.9);
+}
+
+.mode-overlay-status-light.is-interceptor-target {
+  background: rgba(220, 53, 69, 0.4);
+  border-color: rgba(220, 53, 69, 0.9);
+}
+
+.mode-overlay-status-light.is-target {
+  background: rgba(255, 243, 0, 0.8);
+  border-color: rgba(255, 243, 0, 0.95);
+}
+
+.mode-overlay-status-light.is-hostile {
+  background: rgba(220, 53, 69, 0.4);
+  border-color: rgba(220, 53, 69, 0.9);
+}
+
+.mode-overlay-status-light.is-nonhostile {
+  background: rgba(0, 123, 255, 0.4);
+  border-color: rgba(0, 123, 255, 0.9);
+}
+
+.mode-overlay-status-label {
+  white-space: nowrap;
+}
+
 .target-selection-status {
   margin: 0;
   font-size: 0.85rem;
