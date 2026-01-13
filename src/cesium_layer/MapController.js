@@ -45,6 +45,7 @@ export default class MapController {
     this.activatePlatformsButton = this._createActivatePlatformsButton();
     this.jumpPlatformButton = this._createJumpPlatformButton();
     this.relativeViewButton = this._createRelativeViewButton();
+    this.setTopDownViewButton = this._createTopDownViewButton();
     this.compass = this._createCompass();
     if (this.cameraRenderer) {
       this.cameraRenderer.setSceneMode("3D");
@@ -206,6 +207,7 @@ export default class MapController {
     this._updateRelativeViewButton();
 
   }
+
   toggleRelativeView() {
     if (this.isTransitioning) {
       return;
@@ -294,6 +296,18 @@ export default class MapController {
     return button;
   }
 
+  _createTopDownViewButton() {
+    const button = document.createElement("button");
+    button.id = "setTopDownViewButton";
+    button.className = "setTopDownViewButton";
+    button.type = "button";
+    button.textContent = "Top Down View";
+    button.title = "Set Top Down View";
+    button.addEventListener("click", () => this.setTopDownView());
+    document.body.appendChild(button);
+    return button;
+  }
+
   _createCompass() {
     const compass = document.createElement("div");
     compass.id = "compass";
@@ -374,6 +388,53 @@ export default class MapController {
     }
   }
 
+  getViewCenter() {
+    const camera = this.viewer.camera;
+    const scene = this.viewer.scene;
+    const ray = camera.getPickRay(
+      new Cartesian2(
+        scene.canvas.clientWidth / 2,
+        scene.canvas.clientHeight / 2,
+      )
+    );
+    return scene.globe.pick(ray, scene);
+  }
+
+  setTopDownView() {
+    const camera = this.viewer.camera;
+    const globe = this.viewer.scene.globe;
+    const ellipsoid = globe?.ellipsoid || Cesium.Ellipsoid.WGS84;
+
+    if (Math.abs(camera.pitch + CesiumMath.toRadians(90)) < CesiumMath.toRadians(0.5)) {
+      return;
+    }
+
+    const target = this.getViewCenter();
+    if (!target) return;
+    const currentRange = Cartesian3.distance(
+      camera.position,
+      target
+    );
+    const cartographic = ellipsoid.cartesianToCartographic(target);
+    const height = Math.max(cartographic.height, 50);
+    const offsetHeight = Math.max(height + 500, 600, currentRange);
+
+    this.viewer.camera.flyTo({
+      destination: Cartesian3.fromRadians(
+        cartographic.longitude,
+        cartographic.latitude,
+        offsetHeight,
+        ellipsoid,
+        new Cartesian3()
+      ),
+      orientation: {
+        heading: 0.0,
+        pitch: CesiumMath.toRadians(-90),
+        roll: 0.0,
+      },
+      duration: 1.0,
+    });
+  }
 
   jumpToPlatform() {
     this.viewer.trackedEntity = null;
@@ -441,7 +502,7 @@ export default class MapController {
   }
 
   _updateRelativeViewButton() {
-    if (!this.relativeViewButton){
+    if (!this.relativeViewButton) {
       return;
     }
     if (this.isRelativeView) {
@@ -452,6 +513,7 @@ export default class MapController {
       this.relativeViewButton.title = "Switch to Global View";
     }
   }
+
   _getCameraFocus() {
     const scene = this.viewer.scene;
     const camera = this.viewer.camera;
