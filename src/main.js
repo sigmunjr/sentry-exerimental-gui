@@ -20,6 +20,7 @@ import debugFramesIcon from "./assets/toolbar_icons/debug_frames.svg?raw";
 import targetSelectorIcon from "./assets/toolbar_icons/desktop-svgrepo-com.svg?raw";
 import missionSetIcon from "./assets/toolbar_icons/mission_set.svg?raw";
 import bagIcon from "./assets/toolbar_icons/bag.svg?raw";
+import platformIcon from "./assets/toolbar_icons/platform.svg?raw";
 import SimulatorRendering from "./cesium_layer/SimulatorRendering.js";
 import TargetSelectorRendering from "./cesium_layer/TargetSelectorRendering.js";
 
@@ -91,6 +92,13 @@ toolbar.register(
   filterIcon,
   "../button_overlay/tools/track_class_filter_panel.html",
   "../button_overlay/tools/track_filter_manager.js"  // Changed from track_filter.js
+);
+
+toolbar.register(
+  "Platform Manager",
+  platformIcon,
+  "../button_overlay/tools/platform_manager.html",
+  "../button_overlay/tools/platform_manager.js"
 );
 
 const targetListWindow = document.querySelector('.tool-window[data-tool-id="target-list"]');
