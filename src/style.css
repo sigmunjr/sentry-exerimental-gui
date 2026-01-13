@@ -166,7 +166,8 @@ body,
 }
 
 #activatePlatformsButton,
-#jumpPlatformButton {
+#jumpPlatformButton,
+#relativeViewToggleButton {
   position: absolute;
   right: 16px;
   z-index: 200;
@@ -193,20 +194,26 @@ body,
   top: 120px;
 }
 
+#relativeViewToggleButton {
+  top: 155px;
+}
+
 #activatePlatformsButton:hover,
-#jumpPlatformButton:hover {
+#jumpPlatformButton:hover,
+#relativeViewToggleButton:hover {
   background: rgba(0, 153, 255, 0.35);
   border-color: rgba(0, 153, 255, 0.6);
 }
 
-#activatePlatformsButton:active,
-#jumpPlatformButton:active {
+#relativeViewToggleButton:active,
+#jumpPlatformButton:active,
+#relativeViewToggle:active {
   transform: translateY(1px);
 }
 
 #compass {
   position: absolute;
-  top: 160px;
+  top: 195px;
   right: 30px;
   width: 70px;
   height: 70px;

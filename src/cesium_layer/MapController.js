@@ -33,6 +33,8 @@ export default class MapController {
     this.isTransitioning = false;
     this.stored3DView = null;
     this.stored2DView = null;
+    this.isRelativeView = false;
+    this._savedLayers = [];
 
     this._configureSelectionIndicator();
     this._setInitialView(options.initialView);
@@ -42,6 +44,7 @@ export default class MapController {
 
     this.activatePlatformsButton = this._createActivatePlatformsButton();
     this.jumpPlatformButton = this._createJumpPlatformButton();
+    this.relativeViewButton = this._createRelativeViewButton();
     this.compass = this._createCompass();
     if (this.cameraRenderer) {
       this.cameraRenderer.setSceneMode("3D");
@@ -163,6 +166,61 @@ export default class MapController {
       });
   }
 
+  async switchToRelativeView() {
+    if (this.isRelativeView) {
+      return;
+    }
+
+    const scene = this.viewer.scene;
+    const layers = this.viewer.imageryLayers;
+    this._savedLayers.length = 0;
+    for (let i = layers.length - 1; i >= 0; i--) {
+      this._savedLayers.push(layers.get(i));
+      layers.remove(layers.get(i), false);
+    }
+    scene.skyBox.show = false;
+    scene.skyAtmosphere.show = false;
+    scene.sun.show = false;
+    scene.moon.show = false;
+
+    this.isRelativeView = true;
+    this._updateRelativeViewButton();
+  }
+
+  async switchToGlobalView() {
+    if (!this.isRelativeView) {
+      return;
+    }
+    const scene = this.viewer.scene;
+    const layers = this.viewer.imageryLayers;
+
+    this._savedLayers.forEach(layer => layers.add(layer));
+    this._savedLayers.length = 0;
+
+    scene.skyBox.show = true;
+    scene.skyAtmosphere.show = true;
+    scene.sun.show = true;
+    scene.moon.show = true;
+
+    this.isRelativeView = false;
+    this._updateRelativeViewButton();
+
+  }
+  toggleRelativeView() {
+    if (this.isTransitioning) {
+      return;
+    }
+    this.isTransitioning = true;
+    const next = this.isRelativeView ? this.switchToGlobalView() : this.switchToRelativeView();
+    Promise.resolve(next)
+      .catch((error) => {
+        console.error("Failed to toggle relative view", error);
+      })
+      .finally(() => {
+        this.isTransitioning = false;
+      });
+  }
+
   _configureSelectionIndicator() {
     this.viewer.selectedEntityChanged.addEventListener((entity) => {
       if (!entity) return;
@@ -220,6 +278,18 @@ export default class MapController {
     button.type = "button";
     button.textContent = "Jump to Platform";
     button.addEventListener("click", () => this.jumpToPlatform());
+    document.body.appendChild(button);
+    return button;
+  }
+
+  _createRelativeViewButton() {
+    const button = document.createElement("button");
+    button.id = "relativeViewToggleButton";
+    button.className = "relativeViewToggleButton";
+    button.type = "button";
+    button.textContent = "Relative View";
+    button.title = "Switch to Relative View";
+    button.addEventListener("click", () => this.toggleRelativeView());
     document.body.appendChild(button);
     return button;
   }
@@ -370,6 +440,18 @@ export default class MapController {
     }
   }
 
+  _updateRelativeViewButton() {
+    if (!this.relativeViewButton){
+      return;
+    }
+    if (this.isRelativeView) {
+      this.relativeViewButton.textContent = "Relative View";
+      this.relativeViewButton.title = "Switch to Relative View";
+    } else {
+      this.relativeViewButton.textContent = "Global View";
+      this.relativeViewButton.title = "Switch to Global View";
+    }
+  }
   _getCameraFocus() {
     const scene = this.viewer.scene;
     const camera = this.viewer.camera;
