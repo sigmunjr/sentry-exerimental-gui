@@ -830,14 +830,18 @@ body,
 .save-selection:hover,
 .reset-selection:hover,
 .clear-interceptor:hover,
-.clear-interception-target:hover {
+.clear-interception-target:hover,
+.place-platform:hover,
+.target-selection-mode:hover,
+.interception-toggle:hover {
   background: rgba(0, 153, 255, 0.25);
   border-color: rgba(0, 153, 255, 0.45);
 }
 
 .simulation-toggle:disabled,
 .add-protect-area:disabled,
-.configure-selection-parameters:disabled {
+.configure-selection-parameters:disabled,
+.place-platform:disabled {
   cursor: progress;
   opacity: 0.65;
 }
@@ -1068,7 +1072,8 @@ body,
 }
 
 .interception-toggle,
-.target-selection-mode {
+.target-selection-mode,
+.place-platform {
   flex: 1 1 0;
   padding: 0.5rem 0.75rem;
   border-radius: 999px;
