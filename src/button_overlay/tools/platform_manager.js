@@ -7,13 +7,17 @@ import {
   VerticalOrigin,
   Transforms,
   Matrix4,
+  Cartesian2,
   Cartesian3,
   HeightReference,
-  Color
+  Color,
+  SceneTransforms
 } from "cesium";
 import {
   getPlatformIconDescriptor,
 } from "../../target_icons/iconRegistry.js";
+
+const ORIENTATION_RADIUS_PX = 80;
 
 function getViewer() {
   return globalThis.cesiumViewer;
@@ -72,6 +76,60 @@ function computeOrientationEndpoint(origin, heading, length) {
   );
 }
 
+function createScreenSpaceCircle(viewer, center, segments = 32) {
+  return viewer.entities.add({
+    polyline: {
+      positions: new CallbackProperty(() => {
+        const pts = [];
+        const scene = viewer.scene;
+
+        const centerWin =
+          SceneTransforms.worldToWindowCoordinates(scene, center);
+        if (!centerWin) return pts;
+
+        for (let i = 0; i <= segments; i++) {
+          const a = (i / segments) * CesiumMath.TWO_PI;
+          const x = centerWin.x + Math.cos(a) * ORIENTATION_RADIUS_PX;
+          const y = centerWin.y + Math.sin(a) * ORIENTATION_RADIUS_PX;
+
+          const ray = viewer.camera.getPickRay(new Cartesian2(x, y));
+          const world = ray ? scene.globe.pick(ray, scene) : null;
+          if (world) pts.push(world);
+        }
+
+        return pts;
+      }, false),
+      width: 1,
+      material: Color.YELLOW
+    }
+  });
+}
+
+function computeScreenSpaceLine(viewer, worldPosition, heading, pixelLength) {
+  const scene = viewer.scene;
+
+  const windowPos = SceneTransforms.worldToWindowCoordinates(scene, worldPosition);
+
+  if (!windowPos) return [];
+
+  // Heading in screen space
+  const dx = Math.sin(heading) * pixelLength;
+  const dy = -Math.cos(heading) * pixelLength;
+
+  const endWindow = new Cartesian2(
+    windowPos.x + dx,
+    windowPos.y + dy
+  );
+
+  // Window → world (via pick ray)
+  const ray = viewer.camera.getPickRay(endWindow);
+  const endWorld = ray
+    ? scene.globe.pick(ray, scene)
+    : null;
+
+  return endWorld ? [worldPosition, endWorld] : [];
+}
+
 export default function initPlatformManager(container) {
   const placePlatformButton = container.querySelector("[data-place-platform]");
   const viewer = getViewer();
@@ -102,23 +160,19 @@ export default function initPlatformManager(container) {
   let isPlacingPlatform = false;
 
   function drawOrientationUI() {
-    orientationCircle = viewer.entities.add({
-      position: fixedPosition,
-      ellipse: {
-        semiMajorAxis: 100,
-        semiMinorAxis: 100,
-        material: Color.YELLOW.withAlpha(0.3),
-        outline: true,
-        outlineColor: Color.YELLOW,
-        heightReference: HeightReference.CLAMP_TO_GROUND
-      }
-    });
+    orientationCircle = createScreenSpaceCircle(viewer, fixedPosition);
 
     orientationLine = viewer.entities.add({
       polyline: {
         positions: new CallbackProperty(() => {
-          const end = computeOrientationEndpoint(fixedPosition, heading, 100);
-          return [fixedPosition, end];
+          if (!fixedPosition) return [];
+
+          return computeScreenSpaceLine(
+            viewer,
+            fixedPosition,
+            heading,
+            ORIENTATION_RADIUS_PX
+          );
         }, false),
         width: 2,
         material: Color.RED
@@ -126,7 +180,7 @@ export default function initPlatformManager(container) {
     });
   }
 
-  function cleanupPlatformPlacing(){
+  function cleanupPlatformPlacing() {
     if (platformHandler) {
       platformHandler.destroy();
       platformHandler = null;
@@ -152,6 +206,7 @@ export default function initPlatformManager(container) {
     fixedPosition = null;
     heading = 0;
   }
+
   function placePlatform(cartographic) {
     // TODO: Send reasonable message over websocket
     console.log("TODO: Send platform position: ", cartographic.latitude, ", ", cartographic.longitude, ", heading: ",
@@ -192,6 +247,7 @@ export default function initPlatformManager(container) {
   function handleRightClick() {
     cleanupPlatformPlacing();
   }
+
   function startPlacingPlatform() {
     placementState = PlacementState.FOLLOW_CURSOR;
     platformHandler = new ScreenSpaceEventHandler(viewer.scene.canvas);
