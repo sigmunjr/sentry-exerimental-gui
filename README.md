@@ -149,6 +149,19 @@ python -m pytest python_tools/tests
 
 The current simulator tests rely on the `websockets` package and emit deprecation warnings when using the legacy server classes shipped with version 12.x.
 
+## End-to-End Testing & AI Support
+
+This project provides an isolated Playwright testing environment in `tests/e2e`. This setup allows AI agents (and human developers) to programmatically verify that the application starts and renders without console errors, which is crucial when an AI cannot visually inspect the result.
+
+**Why isolated?**
+The E2E dependencies (`@playwright/test`) are kept in a separate `package.json` to strictly avoid bloating the main project's dependency tree for developers who do not need this tooling.
+
+**How to run:**
+1. **Setup**: `cd tests/e2e && npm install`
+2. **Run**: `cd tests/e2e && npx playwright test`
+
+This will launch a local server on port 9000, verify the Cesium container loads, and report any browser console errors to the terminal.
+
 ## Linting and formatting
 
 - `npm run eslint`

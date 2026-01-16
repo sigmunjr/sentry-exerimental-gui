@@ -16,7 +16,6 @@ import {
   DEFAULT_MISSION_SET,
   resolveMissionSetFolder,
 } from "../target_icons/missionSetRegistry.js";
-import {appEvents} from "../main.js";
 
 /**
  * Utility: turn classifier id/string into a canonical class name used for icon filenames.
@@ -176,12 +175,14 @@ function setCornerBrackets(color) {
 }
 
 export default class TrackRendering {
-  constructor(viewer, options = {}) {
-    if (!viewer || !viewer.entities) {
-      throw new Error("TrackRendering requires a Cesium Viewer instance");
+  constructor(core, options = {}) {
+    if (!core || !core.viewer) {
+      throw new Error("TrackRendering requires AppCore with a Cesium Viewer");
     }
-    this.viewer = viewer;
-    this.entities = viewer.entities;
+    this.core = core;
+    this.viewer = core.viewer;
+    this.entities = this.viewer.entities;
+    this.events = core.appEvents;
 
     // Entities and metadata
     this.tracks = new Map();                 // trackId -> entity
@@ -201,7 +202,7 @@ export default class TrackRendering {
     this.trackerStateLastUpdateMs = 0;
     this.overwriteTrackBorder = false;
 
-    this.startStaleECEFUpdater();
+    // this.startStaleECEFUpdater(); // Moved to init()
 
     this.options = {
       // visuals
@@ -261,16 +262,6 @@ export default class TrackRendering {
 
     // selection highlight
     this._selectedTrackId = null;
-    if (this.viewer?.selectedEntityChanged?.addEventListener) {
-      this.viewer.selectedEntityChanged.addEventListener((entity) => {
-        const nextId =
-          entity?.id && String(entity.id).startsWith("track-")
-            ? String(entity.id).slice(6)
-            : null;
-        this._applySelectionHighlight(nextId);
-      });
-    }
-
     // platform-centric rings
     this._platformGround = null;      // Cartesian3 on ellipsoid/terrain under platform
     this._platformRangeRings = [];    // ring polylines centered on platform
@@ -281,45 +272,60 @@ export default class TrackRendering {
     this._platformRingLocalScratch = new Cartesian3();
     this._platformRingWorldScratch = new Cartesian3();
 
-    // Keep rings synced with platform even if no tracker_pos arrives this tick
-    if (this.viewer?.clock?.onTick?.addEventListener) {
-      this.viewer.clock.onTick.addEventListener(() => {
-        if (this.platformEntity?.position) {
-          const time = this.viewer.clock.currentTime;
-          const p = typeof this.platformEntity.position.getValue === "function"
-            ? this.platformEntity.position.getValue(time)
-            : this.platformEntity.position;
-          this._updatePlatformGroundFromPosition(p);
-        }
-      });
-    }
-
     // Cache icon URLs for current mission set to avoid string churn
     this._iconUrlCache = new Map(); // key: `${missionSet}|${name}|${overrideFile ?? ""}` -> url
 
-    // Optional: listen for app-global mission set change events
-    if (globalThis.appEvents?.addEventListener) {
-      globalThis.appEvents.addEventListener("mission-set-changed", (evt) => {
-        const name = evt?.detail?.name;
-        const overrides = evt?.detail?.overrides;
-        if (name) this.setMissionSet(name, overrides);
-      });
-    }
-
-    if (globalThis.appEvents?.addEventListener) {
-      globalThis.appEvents.addEventListener("selection-mode-changed", (evt) => {
-        this.handleModeChange(evt)
-      });
-      globalThis.appEvents.addEventListener("interception-mode-changed", (evt) => {
-        this.handleModeChange(evt)
-      });
-      globalThis.appEvents.addEventListener("target-selection-mode-changed", (evt) => {
-        this.handleModeChange(evt)
-      });
-    }
-
     // (Optional) external transformation from tracker frame to ECEF/world
     this.platformTransform = null;
+  }
+
+  init() {
+    this.startStaleECEFUpdater();
+    
+    // Connection Subscriptions
+    const conn = this.core.connectionManager;
+    
+    conn.subscribe("TrackerState", (msg) => {
+        const summary = this.handleTrackerState(msg);
+        this.core.appEvents.dispatchEvent(new CustomEvent("tracker-state", {detail: summary}));
+    });
+
+    conn.subscribe("ECEFTrack", (msg) => this.handleECEFTrack(msg));
+
+    // Interception State Relays
+    const relay = (type, fn) => conn.subscribe(type, (m) => {
+        const d = this[fn](m);
+        this.core.appEvents.dispatchEvent(new CustomEvent("interception-state", {detail: d}));
+    });
+    relay("TargetId", "handleTargetId");
+    relay("ClearTargetId", "handleClearTarget");
+    relay("InterceptorId", "handleInterceptorId");
+    relay("ClearInterceptorId", "handleClearInterceptor");
+
+    // App Events
+    const events = this.core.appEvents;
+    events.addEventListener("mission-set-changed", (e) => this.setMissionSet(e.detail?.name, e.detail?.overrides));
+    events.addEventListener("selection-mode-changed", (e) => this.handleModeChange(e));
+    events.addEventListener("interception-mode-changed", (e) => this.handleModeChange(e));
+    events.addEventListener("target-selection-mode-changed", (e) => this.handleModeChange(e));
+
+    // Viewer Interactions
+    this.viewer.selectedEntityChanged.addEventListener((entity) => {
+        const id = entity?.id && String(entity.id).startsWith("track-") ? String(entity.id).slice(6) : null;
+        this._applySelectionHighlight(id);
+    });
+
+    this.viewer.clock.onTick.addEventListener(() => {
+        if (this.platformEntity?.position) {
+            const time = this.viewer.clock.currentTime;
+            const p = typeof this.platformEntity.position.getValue === "function" 
+                ? this.platformEntity.position.getValue(time) 
+                : this.platformEntity.position;
+            this._updatePlatformGroundFromPosition(p);
+        }
+    });
+    
+    this.activateAllPlatforms();
   }
 
   /* ========== Mission set support ========== */

@@ -17,15 +17,16 @@ const UNIT_SCALE = new Cartesian3(1, 1, 1);
  * Provides state queries and visibility toggles so UI components can manage the frames.
  */
 export default class DebugFrameRendering {
-  constructor(viewer, {events, length = 5} = {}) {
-    if (!viewer || !viewer.scene || !viewer.entities) {
-      throw new Error("DebugFrameRendering requires a Cesium Viewer instance");
+  constructor(core, {length = 5} = {}) {
+    if (!core || !core.viewer) {
+      throw new Error("DebugFrameRendering requires AppCore");
     }
 
-    this.viewer = viewer;
-    this.scene = viewer.scene;
-    this.entities = viewer.entities;
-    this.events = events ?? null;
+    this.core = core;
+    this.viewer = core.viewer;
+    this.scene = this.viewer.scene;
+    this.entities = this.viewer.entities;
+    this.events = core.appEvents;
 
     this.options = {length};
 
@@ -37,20 +38,16 @@ export default class DebugFrameRendering {
     this.frames = new Map();
   }
 
-  attachConnection(connection) {
-    if (this.connection === connection) {
-      return;
-    }
-
-    this._stopListening();
-    this.connection = connection;
-
-    if (this.enabled && this.connection) {
-      this._startListening();
-    }
-
-    this._notifyChange();
+  init() {
+    this.connection = this.core.connectionManager;
+    // Auto-attach if desired, or wait for explicit attach?
+    // Since AppCore calls init(), let's just enable listening if we want.
+    // However, the original logic had `attachConnection`. 
+    // And `setEnabled`.
+    // Let's attach immediately.
+    this._startListening();
   }
+
 
   setEnabled(enabled) {
     const next = Boolean(enabled);
@@ -124,7 +121,7 @@ export default class DebugFrameRendering {
       }
     };
 
-    this.unsubscribe = this.connection.subscribe(callback, "DebugPose");
+    this.unsubscribe = this.connection.subscribe("DebugPose", callback);
     this.isListening = true;
     this._notifyChange();
   }

@@ -5,20 +5,31 @@ import {
 } from "cesium";
 
 export default class TargetSelectorRendering {
-  constructor(viewer, events, options = {}) {
-    if (!viewer || !viewer.entities) {
-      throw new Error("TrackRendering requires a Cesium Viewer instance");
+  constructor(core, options = {}) {
+    if (!core || !core.viewer) {
+      throw new Error("TargetSelectorRendering requires AppCore");
     }
 
-    this.viewer = viewer;
-    this.entities = viewer.entities;
-    this.events = events;
+    this.core = core;
+    this.viewer = core.viewer;
+    this.entities = this.viewer.entities;
+    this.events = core.appEvents;
     this.currentArea = null;
+  }
+
+  init() {
     this.events.addEventListener("update-protect-area", (e) =>
         this.handleDrawPolygon(e.detail)
     );
-
+    
+    // Wire up connections if needed. 
+    // Currently handleTargetSelectorConfig and handleProtectArea act as handlers but who calls them?
+    // In strict OO, we should subscribe here.
+    const conn = this.core.connectionManager;
+    conn.subscribe("TargetSelectorConfig", (msg) => this.handleTargetSelectorConfig(msg));
+    conn.subscribe("ProtectArea", (msg) => this.handleProtectArea(msg));
   }
+
 
   handleDrawPolygon(vertices) {
     // Clear previous protect area

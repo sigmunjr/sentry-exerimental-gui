@@ -1,0 +1,11 @@
+{
+  "name": "e2e-tests",
+  "version": "1.0.0",
+  "description": "Isolated E2E tests for AI Agent usage. Dependencies are kept separate to avoid polluting the main project.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.41.0"
+  }
+}
