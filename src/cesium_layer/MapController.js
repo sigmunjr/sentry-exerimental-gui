@@ -33,14 +33,20 @@ export default class MapController {
     this.isTransitioning = false;
     this.stored3DView = null;
     this.stored2DView = null;
+    this.isRelativeView = false;
+    this._savedLayers = [];
 
     this._configureSelectionIndicator();
-    this._applyDefaultImagery(options.imageryProvider);
     this._setInitialView(options.initialView);
 
     this.sceneModeButton = this._createSceneModeButton();
     this._updateSceneModeButton();
 
+    this.activatePlatformsButton = this._createActivatePlatformsButton();
+    this.jumpPlatformButton = this._createJumpPlatformButton();
+    this.relativeViewButton = this._createRelativeViewButton();
+    this.setTopDownViewButton = this._createTopDownViewButton();
+    this.compass = this._createCompass();
     if (this.cameraRenderer) {
       this.cameraRenderer.setSceneMode("3D");
     }
@@ -57,6 +63,7 @@ export default class MapController {
     if (this.is2DMode) {
       return;
     }
+    // this.compass = null;
 
     const snapshot = this._captureCurrentView();
     this.stored3DView = snapshot;
@@ -111,6 +118,7 @@ export default class MapController {
     };
 
     this.is2DMode = true;
+    this.compass.classList.add("fade-out");
     this._updateSceneModeButton();
   }
 
@@ -159,6 +167,62 @@ export default class MapController {
       });
   }
 
+  async switchToRelativeView() {
+    if (this.isRelativeView) {
+      return;
+    }
+
+    const scene = this.viewer.scene;
+    const layers = this.viewer.imageryLayers;
+    this._savedLayers.length = 0;
+    for (let i = layers.length - 1; i >= 0; i--) {
+      this._savedLayers.push(layers.get(i));
+      layers.remove(layers.get(i), false);
+    }
+    scene.skyBox.show = false;
+    scene.skyAtmosphere.show = false;
+    scene.sun.show = false;
+    scene.moon.show = false;
+
+    this.isRelativeView = true;
+    this._updateRelativeViewButton();
+  }
+
+  async switchToGlobalView() {
+    if (!this.isRelativeView) {
+      return;
+    }
+    const scene = this.viewer.scene;
+    const layers = this.viewer.imageryLayers;
+
+    this._savedLayers.forEach(layer => layers.add(layer));
+    this._savedLayers.length = 0;
+
+    scene.skyBox.show = true;
+    scene.skyAtmosphere.show = true;
+    scene.sun.show = true;
+    scene.moon.show = true;
+
+    this.isRelativeView = false;
+    this._updateRelativeViewButton();
+
+  }
+
+  toggleRelativeView() {
+    if (this.isTransitioning) {
+      return;
+    }
+    this.isTransitioning = true;
+    const next = this.isRelativeView ? this.switchToGlobalView() : this.switchToRelativeView();
+    Promise.resolve(next)
+      .catch((error) => {
+        console.error("Failed to toggle relative view", error);
+      })
+      .finally(() => {
+        this.isTransitioning = false;
+      });
+  }
+
   _configureSelectionIndicator() {
     this.viewer.selectedEntityChanged.addEventListener((entity) => {
       if (!entity) return;
@@ -179,30 +243,9 @@ export default class MapController {
     });
   }
 
-  _applyDefaultImagery(customProvider) {
-    const layers = this.viewer.imageryLayers;
-    if (layers.length > 0) {
-      layers.remove(layers.get(0), true);
-    }
-
-    const provider =
-      customProvider ||
-      new WebMapTileServiceImageryProvider({
-        url: "https://opencache.statkart.no/gatekeeper/gk/gk.open_nib_web_mercator_wmts_v2",
-        layer: "Nibcache_web_mercator_v2",
-        style: "default",
-        format: "image/jpgpng",
-        tileMatrixSetID: "default028mm",
-        maximumLevel: 19,
-        credit: new Credit("© Geovekst / Norge i bilder / Kartverket"),
-      });
-
-    layers.addImageryProvider(provider);
-  }
-
   _setInitialView(initialView) {
     const defaultView = {
-      destination: Cartesian3.fromDegrees(11.048924, 59.975318, 1_000),
+      destination: Cartesian3.fromDegrees(11.411878, 61.176839, 1_000),
       orientation: {
         heading: CesiumMath.toRadians(0.0),
         pitch: CesiumMath.toRadians(-80.0),
@@ -221,6 +264,230 @@ export default class MapController {
     return button;
   }
 
+  _createActivatePlatformsButton() {
+    const button = document.createElement("button");
+    button.id = "activatePlatformsButton";
+    button.type = "button";
+    button.textContent = "Activate Platforms";
+    button.addEventListener("click", () => this.activateAllPlatforms());
+    document.body.appendChild(button);
+    return button;
+  }
+
+  _createJumpPlatformButton() {
+    const button = document.createElement("button");
+    button.id = "jumpPlatformButton";
+    button.type = "button";
+    button.textContent = "Jump to Platform";
+    button.addEventListener("click", () => this.jumpToPlatform());
+    document.body.appendChild(button);
+    return button;
+  }
+
+  _createRelativeViewButton() {
+    const button = document.createElement("button");
+    button.id = "relativeViewToggleButton";
+    button.className = "relativeViewToggleButton";
+    button.type = "button";
+    button.textContent = "Relative View";
+    button.title = "Switch to Relative View";
+    button.addEventListener("click", () => this.toggleRelativeView());
+    document.body.appendChild(button);
+    return button;
+  }
+
+  _createTopDownViewButton() {
+    const button = document.createElement("button");
+    button.id = "setTopDownViewButton";
+    button.className = "setTopDownViewButton";
+    button.type = "button";
+    button.textContent = "Top Down View";
+    button.title = "Set Top Down View";
+    button.addEventListener("click", () => this.setTopDownView());
+    document.body.appendChild(button);
+    return button;
+  }
+
+  _createCompass() {
+    const compass = document.createElement("div");
+    compass.id = "compass";
+    const diamond = document.createElement("div");
+    diamond.id = "compass-diamond";
+    const north = document.createElement("div");
+    north.className = "half north";
+    const south = document.createElement("div");
+    south.className = "half south";
+
+    diamond.appendChild(north);
+    diamond.appendChild(south);
+    compass.appendChild(diamond);
+    document.body.appendChild(compass);
+
+    let lastHeadingDeg = 0.;
+
+    compass.classList.add("fade-out");
+    this.viewer.scene.postRender.addEventListener(() => {
+      if (!compass.isConnected || this.isTransitioning) {
+        return;
+      }
+      const mode = this.viewer.scene.mode;
+      if (mode === SceneMode.SCENE2D) {
+        return;
+      }
+      const heading = this.viewer.camera.heading;
+      const degrees = CesiumMath.toDegrees(heading);
+      let diff = degrees - lastHeadingDeg;
+      if (diff > 180) diff -= 360;
+      if (diff < -180) diff += 360;
+      lastHeadingDeg += diff;
+      diamond.style.transform = `rotate(${-lastHeadingDeg}deg)`; // keep red tip north
+    });
+
+    compass.addEventListener("click", () => {
+      const mode = this.viewer.scene.mode;
+      if (mode === SceneMode.SCENE2D || this.isTransitioning) {
+        return;
+      }
+      this.viewer.trackedEntity = null;
+      this.viewer.camera.flyTo({
+        destination: this.viewer.camera.position,
+        orientation: {
+          heading: CesiumMath.toRadians(0.),
+          pitch: this.viewer.camera.pitch, //-CesiumMath.PI_OVER_TWO,
+          roll: 0
+        },
+        duration: 1.0,
+      });
+
+      // Fade out
+      setTimeout(() => {
+        compass.classList.add("fade-out");
+      }, 1300)
+    });
+
+    let lastHeading = this.viewer.camera.heading;
+    this.viewer.scene.postRender.addEventListener(() => {
+      const currentHeading = this.viewer.camera.heading;
+      if (Math.abs(currentHeading - lastHeading) > CesiumMath.toRadians(1)) {
+        compass.classList.remove("fade-out");
+      }
+      lastHeading = currentHeading;
+    });
+    return compass;
+  }
+
+  activateAllPlatforms() {
+    if (typeof globalThis.trackRenderer?.activateAllPlatforms === "function") {
+      try {
+        globalThis.trackRenderer.activateAllPlatforms();
+      } catch (error) {
+        console.error("Failed to activate all platforms", error);
+      }
+    } else {
+      console.warn("Track renderer does not expose activateAllPlatforms().");
+    }
+  }
+
+  getViewCenter() {
+    const camera = this.viewer.camera;
+    const scene = this.viewer.scene;
+    const ray = camera.getPickRay(
+      new Cartesian2(
+        scene.canvas.clientWidth / 2,
+        scene.canvas.clientHeight / 2,
+      )
+    );
+    return scene.globe.pick(ray, scene);
+  }
+
+  setTopDownView() {
+    const camera = this.viewer.camera;
+    const globe = this.viewer.scene.globe;
+    const ellipsoid = globe?.ellipsoid || Cesium.Ellipsoid.WGS84;
+
+    if (Math.abs(camera.pitch + CesiumMath.toRadians(90)) < CesiumMath.toRadians(0.5)) {
+      return;
+    }
+
+    const target = this.getViewCenter();
+    if (!target) return;
+    const currentRange = Cartesian3.distance(
+      camera.position,
+      target
+    );
+    const cartographic = ellipsoid.cartesianToCartographic(target);
+    const height = Math.max(cartographic.height, 50);
+    const offsetHeight = Math.max(height + 500, 600, currentRange);
+
+    this.viewer.camera.flyTo({
+      destination: Cartesian3.fromRadians(
+        cartographic.longitude,
+        cartographic.latitude,
+        offsetHeight,
+        ellipsoid,
+        new Cartesian3()
+      ),
+      orientation: {
+        heading: 0.0,
+        pitch: CesiumMath.toRadians(-90),
+        roll: 0.0,
+      },
+      duration: 1.0,
+    });
+  }
+
+  jumpToPlatform() {
+    this.viewer.trackedEntity = null;
+    const renderer = globalThis.trackRenderer;
+    const platformEntity = renderer?.platformEntity;
+    if (!platformEntity) {
+      console.warn("No platform entity available to jump to.");
+      return;
+    }
+
+    const time = this.viewer.clock.currentTime;
+    let positionProperty = platformEntity.position;
+    if (!positionProperty) {
+      console.warn("Platform entity has no position property.");
+      return;
+    }
+
+    const position =
+      typeof positionProperty.getValue === "function"
+        ? positionProperty.getValue(time)
+        : positionProperty;
+    if (!position) {
+      console.warn("Unable to resolve platform position value.");
+      return;
+    }
+
+    const ellipsoid = this.viewer.scene.globe?.ellipsoid || Ellipsoid.WGS84;
+    const cartographic = ellipsoid.cartesianToCartographic(position);
+    if (!cartographic) {
+      console.warn("Unable to derive cartographic position for platform.");
+      return;
+    }
+
+    const height = Math.max(cartographic.height, 50);
+    const offsetHeight = Math.max(height + 500, 600);
+
+    this.viewer.camera.flyTo({
+      destination: Cartesian3.fromRadians(
+        cartographic.longitude,
+        cartographic.latitude,
+        offsetHeight,
+        ellipsoid,
+        new Cartesian3()
+      ),
+      orientation: {
+        heading: 0.0,
+        pitch: CesiumMath.toRadians(-90),
+        roll: 0.0,
+      },
+      duration: 1.5,
+    });
+  }
+
   _updateSceneModeButton() {
     if (!this.sceneModeButton) {
       return;
@@ -231,6 +498,19 @@ export default class MapController {
     } else {
       this.sceneModeButton.textContent = "2D";
       this.sceneModeButton.title = "Switch to 2D";
+    }
+  }
+
+  _updateRelativeViewButton() {
+    if (!this.relativeViewButton) {
+      return;
+    }
+    if (this.isRelativeView) {
+      this.relativeViewButton.textContent = "Relative View";
+      this.relativeViewButton.title = "Switch to Relative View";
+    } else {
+      this.relativeViewButton.textContent = "Global View";
+      this.relativeViewButton.title = "Switch to Global View";
     }
   }
 

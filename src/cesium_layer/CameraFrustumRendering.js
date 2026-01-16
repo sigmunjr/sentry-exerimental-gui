@@ -34,20 +34,18 @@ function toQuaternion(input) {
 }
 
 /**
- * Draws the camera frustum either as a 3D volume or as a 2D ground footprint.
- * The renderer switches modes on demand so the caller can keep feeding poses
- * without caring about the current Cesium scene mode.
- */
+   * without caring about the current Cesium scene mode.
+   */
 export default class CameraFrustumRendering {
-  constructor(viewer, options = {}) {
-    if (!viewer || !viewer.scene) {
-      throw new Error("CameraFrustumRendering requires a Cesium Viewer with a scene");
+  constructor(core, options = {}) {
+    if (!core || !core.viewer) {
+      throw new Error("CameraFrustumRendering requires AppCore");
     }
-
-    this.viewer = viewer;
-    this.scene = viewer.scene;
+    this.core = core;
+    this.viewer = core.viewer;
+    this.scene = this.viewer.scene;
     this.primitives = this.scene.primitives;
-    this.entities = viewer.entities;
+    this.entities = this.viewer.entities;
 
     this.options = {
       near: 0.5,
@@ -72,6 +70,14 @@ export default class CameraFrustumRendering {
     this._scratchPosition = new Cartesian3();
     this._scratchVector = new Cartesian3();
     this._scratchVector2 = new Cartesian3();
+  }
+
+  init() {
+     this.core.connectionManager.subscribe("CameraPoseParcel", (msg) => {
+       this.handleCameraPose(msg, {
+         platformTransform: this.core.trackRenderer?.platformTransform
+       });
+    });
   }
 
   /**

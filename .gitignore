@@ -6,6 +6,10 @@ dist/
 wheels/
 *.egg-info
 node_modules/
+.idea
+recordings
+sentry-gui/public
+sentry-gui.tar.gz
 
 # Virtual environments
 .venv

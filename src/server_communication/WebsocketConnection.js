@@ -58,6 +58,13 @@ class WebsocketConnectionImpl {
     }
   }
 
+  sendJson(payload) {
+    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
+      throw new Error("WebSocket is not connected");
+    }
+    this.socket.send(JSON.stringify(payload));
+  }
+
   subscribe(callback, type) {
     const key = type ?? ALL;
     if (typeof callback !== "function") {

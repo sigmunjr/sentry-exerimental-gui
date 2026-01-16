@@ -1,11 +1,21 @@
 <section class="tool-panel simulation-panel">
   <h2>Simulation Manager</h2>
   <p class="tool-note">
-    Arm the picker and click the terrain to place the platform start position in the simulation backend.
+    Update the platform start position and select scenario to simulate.
   </p>
   <div class="simulation-controls">
-    <button type="button" class="simulation-toggle" data-sim-toggle>Start terrain picker</button>
+    <button type="button" class="simulation-toggle" data-sim-toggle>Update start position</button>
     <button type="button" class="simulation-cancel" data-sim-cancel hidden>Cancel</button>
+  </div>
+  <div class="simulation-controls">
+    <button type="button" class="simulation-start" data-sim-start disabled>(Re)start</button>
+    <button type="button" class="simulation-pause" data-sim-pause disabled>Pause</button>
+    <button type="button" class="simulation-stop" data-sim-stop disabled>Stop</button>
+  </div>
+  <div class="scenario-selector">
+    <p class="simulation-status" data-scenario-status>No scenarios available</p>
+    <h4 class="dynamic-header" data-dynamic-header>Available Scenarios:</h4>
+    <div class="scenario-container" data-scenario-selector></div>
   </div>
   <p class="simulation-status" data-sim-status>Idle</p>
 </section>

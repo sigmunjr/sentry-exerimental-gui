@@ -149,6 +149,19 @@ python -m pytest python_tools/tests
 
 The current simulator tests rely on the `websockets` package and emit deprecation warnings when using the legacy server classes shipped with version 12.x.
 
+## End-to-End Testing & AI Support
+
+This project provides an isolated Playwright testing environment in `tests/e2e`. This setup allows AI agents (and human developers) to programmatically verify that the application starts and renders without console errors, which is crucial when an AI cannot visually inspect the result.
+
+**Why isolated?**
+The E2E dependencies (`@playwright/test`) are kept in a separate `package.json` to strictly avoid bloating the main project's dependency tree for developers who do not need this tooling.
+
+**How to run:**
+1. **Setup**: `cd tests/e2e && npm install`
+2. **Run**: `cd tests/e2e && npx playwright test`
+
+This will launch a local server on port 9000, verify the Cesium container loads, and report any browser console errors to the terminal.
+
 ## Linting and formatting
 
 - `npm run eslint`
@@ -300,3 +313,19 @@ Imagery layers are managed through Cesium's `viewer.imageryLayers` collection. W
 - Integrate terrain provider selection and toggle buttons in the toolbar.
 - Extend input mappings to cover keyboard shortcuts for camera presets.
 - Make plugin based archtecture
+
+## Distribution
+```bash
+npm run build
+tar -czf sentry-gui.tar.gz -C sentry-gui .
+
+# send to deployment host
+
+# make sure to have caddy installed
+
+tar -xf sentry-gui.tar.gz -C sentry-gui/*
+sentry-gui/generate-sentry-gui-service.sh
+sudo cp sentry-gui/sentry-gui.service /etc/systemd/system
+sudo systemctl daemon-reload
+sudo systemctl enable --now sentry-gui.service
+```

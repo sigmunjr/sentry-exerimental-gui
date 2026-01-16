@@ -1,184 +1,212 @@
-import {IonImageryProvider, Terrain, Viewer} from "cesium";
+import {Terrain, Viewer, ImageryLayer, IonImageryProvider} from "cesium";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import "./style.css";
 
-import Toolbar from "./button_overlay/button_overlay_main.js";
+// Managers
+import StateManager from "./managers/StateManager.js";
+import ConnectionManager from "./managers/ConnectionManager.js";
+import ToolbarManager from "./managers/ToolbarManager.js";
+import InputMapping, {fromCesiumEvent} from "./input_mapping/InputMapping.js";
+
+// Tools
+import ConnectionsTool from "./tools/ConnectionsTool.js";
+import MapLayersTool from "./tools/MapLayersTool.js";
+import TargetListTool from "./tools/TargetListTool.js";
+import SystemMonitorTool from "./tools/SystemMonitorTool.js";
+import SimulationManagerTool from "./tools/SimulationManagerTool.js";
+import TargetSelectorTool from "./tools/TargetSelectorTool.js";
+import InterceptionTool from "./tools/InterceptionTool.js";
+import DebugFramesTool from "./tools/DebugFramesTool.js";
+import BagManagerTool from "./tools/BagManagerTool.js";
+import TrackFilterTool from "./tools/TrackFilterTool.js";
+import PlatformManagerTool from "./tools/PlatformManagerTool.js";
+
+// Renderers & Logic
 import TrackRendering from "./cesium_layer/TrackRendering.js";
 import CameraFrustumRendering from "./cesium_layer/CameraFrustumRendering.js";
+import DebugFrameRendering from "./cesium_layer/DebugFrameRendering.js";
 import MapController from "./cesium_layer/MapController.js";
-import InputMapping, {fromCesiumEvent} from "./input_mapping/InputMapping.js";
+import SimulatorRendering from "./cesium_layer/SimulatorRendering.js";
+import TargetSelectorRendering from "./cesium_layer/TargetSelectorRendering.js";
 import defaultActionMap from "./input_mapping/default_action_map.js";
-import WebsocketConnection from "./server_communication/WebsocketConnection.js";
+
+// Assets (Icons)
+import filterIcon from "./assets/toolbar_icons/filter.svg?raw";
+import interceptionIcon from "./assets/toolbar_icons/heart-rate.svg?raw";
 import targetListIcon from "./assets/toolbar_icons/tracks.svg?raw";
 import systemMonitorIcon from "./assets/toolbar_icons/system_monitor.svg?raw";
 import connectionsIcon from "./assets/toolbar_icons/connections.svg?raw";
 import simulationIcon from "./assets/toolbar_icons/test_simulation.svg?raw";
+import debugFramesIcon from "./assets/toolbar_icons/debug_frames.svg?raw";
+import targetSelectorIcon from "./assets/toolbar_icons/desktop-svgrepo-com.svg?raw";
+import missionSetIcon from "./assets/toolbar_icons/mission_set.svg?raw";
+import bagIcon from "./assets/toolbar_icons/bag.svg?raw";
+import platformIcon from "./assets/toolbar_icons/platform.svg?raw";
+import mapLayersIcon from "./assets/toolbar_icons/maps.svg?raw";
 
-/**
- * Application entry point. This module builds the Cesium viewer, attaches the overlay UI,
- * and registers websocket handlers that feed live data into the scene.
- */
-// Create the Cesium Viewer. This is the core map widget that renders the globe and entities.
-const viewer = new Viewer("cesiumContainer", {
-  terrain: Terrain.NONE,
-  imageryProvider: new IonImageryProvider({assetId: 2}),
-  vrButton: false,
-  timeline: false,
-  animation: false,
-});
-globalThis.cesiumViewer = viewer;
-
-const toolbar = new Toolbar();
-toolbar.register(
-  "Target List",
-  targetListIcon,
-  "../button_overlay/tools/target_list.html",
-  "../button_overlay/tools/target_list.js"
-);
-const systemMonitorToolId = toolbar.register(
-  "System Monitor",
-  systemMonitorIcon,
-  "../button_overlay/tools/system_monitor.html",
-  "../button_overlay/tools/system_monitor.js"
-);
-toolbar.register(
-  "Connections",
-  connectionsIcon,
-  "../button_overlay/tools/connections.html",
-  "../button_overlay/tools/connections.js"
-);
-toolbar.register(
-  "Simulation Manager",
-  simulationIcon,
-  "../button_overlay/tools/simulation_manager.html",
-  "../button_overlay/tools/simulation_manager.js"
-);
-
-toolbar
-  .activate(systemMonitorToolId)
-  .catch((error) => console.error("Failed to open System Monitor", error));
-
-const inputMapping = new InputMapping(defaultActionMap);
-inputMapping.registerAction("log-track-selection", ({payload}) => {
-  if (payload) {
-    // eslint-disable-next-line no-console
-    console.info("Selected entity", payload?.id ?? payload?.name ?? payload);
-  }
-});
-inputMapping.overrideMapping("cesium-entity-selected", "log-track-selection");
-inputMapping.registerEvent(
-  fromCesiumEvent(viewer.selectedEntityChanged),
-  "cesium-entity-selected",
-  (entity) => entity
-);
-
-const trackRenderer = new TrackRendering(viewer);
-globalThis.trackRenderer = trackRenderer;
-const cameraRenderer = new CameraFrustumRendering(viewer);
-globalThis.cameraRenderer = cameraRenderer;
-const mapController = new MapController(viewer, {cameraRenderer});
-globalThis.mapController = mapController;
-const appEvents = new EventTarget();
-globalThis.appEvents = appEvents;
-
-const wsUrl = import.meta.env.VITE_WS_URL || "ws://localhost:8765";
-globalThis.defaultWebsocketUrl = wsUrl;
-
-let activeWebsocket = null;
-let activeWebsocketCleanup = null;
-
-function dispatchConnectionStatus(connected, url) {
-  appEvents.dispatchEvent(
-    new CustomEvent("connection-status", {detail: {connected, url}})
-  );
-}
-
-/**
- * Opens a websocket and routes incoming data to renderers and UI listeners.
- * Calling this again swaps out the previous connection so only one socket stays live.
- */
-function setupWebsocketConnection(url = wsUrl) {
-  const targetUrl = url || wsUrl;
-
-  if (activeWebsocket) {
-    activeWebsocketCleanup?.();
-    dispatchConnectionStatus(false, activeWebsocket.url);
-    activeWebsocket.close();
+class AppCore {
+  constructor() {
+    this.viewer = null;
+    this.stateManager = new StateManager();
+    this.connectionManager = new ConnectionManager(this.stateManager);
+    this.toolbarManager = new ToolbarManager(this);
+    this.inputMapping = new InputMapping(defaultActionMap);
+    
+    // Renderers
+    this.trackRenderer = null;
+    this.mapController = null;
   }
 
-  const connection = WebsocketConnection(targetUrl, true, {
-    logger: console,
-  });
+  async run() {
+    this.setupState();
+    await this.setupCesium();
+    this.setupRendering();
+    this.setupConnections(); // Hooks up listeners between Rendering and Connection
+    this.setupToolbars();
+    
+    // Legacy globals support (until all tools are refactored)
+    this.exposeGlobals();
+  }
 
-  const unsubscribers = [];
-
-  unsubscribers.push(
-    connection.subscribe(() => {
-      globalThis.activeWebsocketUrl = connection.url;
-      dispatchConnectionStatus(true, connection.url);
-    }, "connect")
-  );
-
-  unsubscribers.push(
-    connection.subscribe(() => {
-      dispatchConnectionStatus(false, connection.url);
-    }, "disconnect")
-  );
-
-  unsubscribers.push(
-    connection.subscribe((message) => {
-      const summary = trackRenderer.handleTrackerState(message);
-      appEvents.dispatchEvent(
-        new CustomEvent("tracker-state", {detail: summary})
-      );
-    }, "TrackerState")
-  );
-
-  unsubscribers.push(
-    connection.subscribe((message) => {
-      const info = trackRenderer.handlePlatformInfo(message);
-      if (info) {
-        cameraRenderer.setPlatformTransform(trackRenderer.platformTransform);
-        appEvents.dispatchEvent(
-          new CustomEvent("platform-info", {detail: info})
-        );
-      }
-    }, "PlatformInfo")
-  );
-
-  unsubscribers.push(
-    connection.subscribe((message) => {
-      cameraRenderer.handleCameraPose(message, {
-        platformTransform: trackRenderer.platformTransform,
-      });
-    }, "CameraPoseParcel")
-  );
-
-  activeWebsocket = connection;
-  activeWebsocketCleanup = () => {
-    unsubscribers.forEach((unsubscribe) => {
-      try {
-        unsubscribe();
-      } catch (error) {
-        console.error("Failed to unsubscribe websocket handler", error);
-      }
+  setupState() {
+    this.stateManager.init({
+      "connection.activeUrl": "ws://localhost:8765",
+      "app.initialized": true
     });
-  };
-
-  globalThis.websocketConnection = connection;
-  globalThis.setActiveWebsocketConnection = setupWebsocketConnection;
-  globalThis.getActiveWebsocketConnection = () => activeWebsocket;
-  globalThis.activeWebsocketUrl = targetUrl;
-
-  try {
-    connection.connect(targetUrl);
-  } catch (error) {
-    console.error("Failed to connect websocket", error);
+    // Global Event Bus (Legacy)
+    this.appEvents = new EventTarget();
   }
 
-  return connection;
+  async setupCesium() {
+    this.viewer = new Viewer("cesiumContainer", {
+      terrain: Terrain.NONE,
+      baseLayerPicker: false,
+      geocoder: false,
+      homeButton: false,
+      sceneModePicker: false,
+      imageryProvider: new IonImageryProvider({assetId: 3}),
+      vrButton: false,
+      timeline: false,
+      animation: false,
+      contextOptions: { requestWebgl2: true },
+      msaaSamples: 1
+    });
+    console.log("Cesium initialized");
+    this.viewer.resolutionScale = window.devicePixelRatio;
+
+    // Fix Base Layer
+    try {
+      const vm = this.viewer.baseLayerPicker.viewModel.imageryProviderViewModels.find(vm =>
+        vm.name.toLowerCase().includes("arcgis") &&
+        vm.name.toLowerCase().includes("world") &&
+        vm.name.toLowerCase().includes("imagery")
+      );
+      if (vm) {
+        const layer = await ImageryLayer.fromProviderAsync(vm.creationCommand());
+        this.viewer.imageryLayers.removeAll();
+        this.viewer.imageryLayers.add(layer);
+      }
+    } catch (e) {
+      console.warn("Failed to set base layer", e);
+    }
+  }
+
+  setupRendering() {
+    // 1. Track Renderer
+    this.trackRenderer = new TrackRendering(this, { missionSet: "default" });
+    this.trackRenderer.init();
+
+    // 2. Camera Renderer
+    this.cameraRenderer = new CameraFrustumRendering(this);
+    this.cameraRenderer.init();
+
+    // 3. Simulator Renderer (Visuals for simulator state)
+    this.simulatorRenderer = new SimulatorRendering(this);
+    this.simulatorRenderer.init();
+
+    // 4. Target Selector
+    this.targetSelectorRenderer = new TargetSelectorRendering(this);
+    this.targetSelectorRenderer.init();
+
+    // 5. Debug Frames
+    this.debugFrameRenderer = new DebugFrameRendering(this, { length: 5 });
+    this.debugFrameRenderer.init();
+
+    // 6. Map Controller (Kept as is for now, or could be refactored)
+    this.mapController = new MapController(this.viewer, { cameraRenderer: this.cameraRenderer });
+
+    // Input Mapping integration
+    this.inputMapping.registerAction("log-track-selection", ({payload}) => {
+       if (payload) console.info("Selected entity", payload?.id ?? payload?.name ?? payload);
+    });
+    
+    this.inputMapping.overrideMapping("cesium-entity-selected", "log-track-selection");
+    this.inputMapping.registerEvent(fromCesiumEvent(this.viewer.selectedEntityChanged), "cesium-entity-selected", (entity) => entity);
+  }
+
+  setupConnections() {
+    // Subscriptions are now handled by individual renderers via their init() methods.
+    // Renderers access this.connectionManager directly.
+   
+    // Auto-connect
+    const initialUrl = this.stateManager.get("connection.activeUrl");
+    if(initialUrl) this.connectionManager.connect(initialUrl);
+  }
+
+  setupToolbars() {
+    const tm = this.toolbarManager;
+
+    // 1. New Class-Based Tools
+    tm.register(new ConnectionsTool(this), connectionsIcon);
+    tm.register(new MapLayersTool(this), mapLayersIcon);
+    tm.register(new TargetListTool(this), targetListIcon);
+    tm.register(new SystemMonitorTool(this), systemMonitorIcon);
+    tm.register(new SimulationManagerTool(this), simulationIcon);
+    tm.register(new TargetSelectorTool(this), targetSelectorIcon, { 
+        minimized: true, 
+        default_pos: "bottom: 144px; left: 80px;" 
+    });
+    tm.register(new InterceptionTool(this), interceptionIcon, { 
+        minimized: true, 
+        default_pos: "bottom: 16px; left: 80px;" 
+    });
+
+    tm.register(new BagManagerTool(this), bagIcon, { 
+        minimized: true, 
+        default_pos: "bottom: 80px; left: 80px;" 
+    });
+    tm.register(new DebugFramesTool(this), debugFramesIcon);
+    tm.register(new TrackFilterTool(this), filterIcon);
+    tm.register(new PlatformManagerTool(this), platformIcon);
+    
+    // Initialize tools (runs init() on all registered tools)
+    tm.init();
+
+    // Activate default
+    try {
+        tm.activate("Target List");
+    } catch (e) {
+        console.warn("Could not activate default tool", e);
+    }
+  }
+
+  exposeGlobals() {
+    globalThis.cesiumViewer = this.viewer;
+    globalThis.trackRenderer = this.trackRenderer;
+    globalThis.appEvents = this.appEvents;
+    globalThis.inputMapping = this.inputMapping;
+    globalThis.mapController = this.mapController;
+    globalThis.activeWebsocket = this.connectionManager; 
+    
+    // Stub for setActiveWebsocketConnection used by connections.js (but we refactored connections.js!)
+    // but maybe other tools use it?
+    globalThis.setActiveWebsocketConnection = (url) => this.connectionManager.connect(url);
+    globalThis.getActiveWebsocketConnection = () => this.connectionManager._activeConnection;
+  }
 }
 
-setupWebsocketConnection(wsUrl);
+// Start
+const app = new AppCore();
+app.run().catch(err => console.error("Fatal Error:", err));
 
-export {viewer, trackRenderer, appEvents, setupWebsocketConnection, mapController};
+export { app };

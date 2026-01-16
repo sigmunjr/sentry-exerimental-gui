@@ -1,0 +1,160 @@
+<div class="tool-panel target-selection">
+  <div class="panel-normal">
+    <h2>Target Selector Manager</h2>
+    <p class="tool-note">
+      Mark tracks as hostile/friendly, manually select track to follow, add optional area to protect, or adjust
+      configuration of Target Selector.
+      After arming the area picker, left click to add vertex, right click to save selection.
+    </p>
+    <div class="target-selection-toggle-group">
+      <button
+        type="button"
+        class="target-selection-mode target-selection-mode--target"
+        data-select-mode="target"
+      >
+        Lock on
+      </button>
+      <button
+        type="button"
+        class="target-selection-mode target-selection-mode--nonhostile"
+        data-select-mode="nonhostile"
+      >
+        Mark target as non-hostile
+      </button>
+      <button
+        type="button"
+        class="target-selection-mode target-selection-mode--hostile"
+        data-select-mode="hostile"
+      >
+        Mark target as hostile
+      </button>
+    </div>
+    <p class="tool-note target-selection-status">
+    <span
+      class="target-selection-status-light"
+      data-target-selection-status-light
+      aria-hidden="true"
+    ></span>
+      <span class="target-selection-status-label">Current mode:</span>
+      <span data-target-selection-status-label>Off</span>
+    </p>
+    <div class="target-selector-controls">
+      <!--    <button type="button" class="select-track" data-select-track>Lock on</button>-->
+      <button type="button" class="reset-sort" data-reset-sort>Sort by risk</button>
+      <!--    <button type="button" class="clear-track" data-clear-track>Mark target as non-hostile</button>-->
+      <!--    <button type="button" class="flag-track" data-flag-track>Mark target as hostile</button>-->
+      <p class="manually-chosen-track" data-manually-chosen-track>Automatically sorting</p>
+      <button type="button" class="add-protect-area" data-add-area>Start area picker</button>
+      <button type="button" class="add-area-cancel" data-area-cancel hidden>Cancel</button>
+      <button type="button" class="remove-protect-area" data-remove-area hidden>Remove area</button>
+      <button type="button" class="reset-protect-area" data-reset-area hidden>Reset protect area</button>
+      <br>
+    </div>
+    <div class="target-selector-controls">
+      <button type="button" class="configure-selection-parameters" data-config-params hidden>Configure selection
+        parameters
+      </button>
+      <button type="button" class="close-configure-menu" data-config-close hidden>Close configuration menu</button>
+      <div class="parameter-selection-container" data-parameter-container></div>
+    </div>
+    <div class="target-selector-controls">
+      <button type="button" class="save-selection" data-save-selection hidden>Save configuration</button>
+      <button type="button" class="reset-selection" data-reset-selection hidden>Reset configuration</button>
+    </div>
+    <p class="selector-status" data-selector-status>Idle</p>
+  </div>
+
+  <div class="panel-minimized" style="display: none;">
+    <div class="minimized-move-btn" title="Drag to move">
+      <svg viewBox="0 0 24 24">
+        <path
+          d="M10 9h4V6h3l-5-5-5 5h3v3zm-1 1H6V7l-5 5 5 5v-3h3v-4zm14 2l-5-5v3h-3v4h3v3l5-5zm-9 3h-4v3H7l5 5 5-5h-3v-3z"></path>
+      </svg>
+    </div>
+    <button
+      type="button"
+      class="minimized-action-btn"
+      data-select-mode="target"
+      title="Lock on"
+    >
+      <svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny"
+           width="100%" height="100%" viewBox="0 0 200 200">
+        <!-- Top-left corner -->
+        <path d="M 16 32 L 16 12 L 36 12"
+              stroke="gold" stroke-width="6" fill="none"/>
+        <!-- Top-right corner -->
+        <path d="M 184 32 L 184 12 L 164 12"
+              stroke="gold" stroke-width="6" fill="none"/>
+        <!-- Bottom-left corner -->
+        <path d="M 16 160 L 16 180 L 36 180"
+              stroke="gold" stroke-width="6" fill="none"/>
+        <!-- Bottom-right corner -->
+        <path d="M 184 160 L 184 180 L 164 180"
+              stroke="gold" stroke-width="6" fill="none"/>
+        <path d="M 45,150 L45,70 100,20 155,70 155,150"
+              stroke-width="4" stroke="black"
+              fill="rgb(255,128,128)"/>
+        <path d="m 60,84 40,20 40,-20 0,8 -40,25 -40,-25 z"
+              fill="black"/>
+
+      </svg>
+    </button>
+    <button
+      type="button"
+      class="minimized-action-btn"
+      data-select-mode="nonhostile"
+      title="Non-Hostile"
+    >
+      <svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny" width="118" height="128"
+           viewBox="41 26 118 128">
+        <path d="M 155,150 C 155,50 115,30 100,30 85,30 45,50 45,150" stroke-width="4" stroke="black"
+              fill="rgb(128,224,255)" fill-opacity="1"></path>
+        <path d="M60,85 l40,15 40,-15 0,30 -40,-15 -40,15 z" stroke-width="4" stroke="black" fill="black"></path>
+      </svg>
+    </button>
+    <button
+      type="button"
+      class="minimized-action-btn"
+      data-select-mode="hostile"
+      title="Hostile"
+    >
+      <svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny" width="236" height="276"
+           viewBox="41 16 118 138">
+        <path d="M 45,150 L45,70 100,20 155,70 155,150" stroke-width="4" stroke="black" fill="rgb(255,128,128)"
+              fill-opacity="1"></path>
+        <path d="m 60,84 40,20 40,-20 0,8 -40,25 -40,-25 z" stroke-width="4" stroke="none" fill="black"></path>
+      </svg>
+    </button>
+    <button
+      type="button"
+      class="minimized-reset-btn"
+      data-reset-sort
+      title="Reset Automatic Sort"
+    >
+      <svg xmlns="http://www.w3.org/2000/svg"
+           width="800px" height="800px"
+           viewBox="-5 -5 60 60">
+        <path
+          d="M26 6
+       A20 20 0 1 1 12 12
+       L14.1 18.1
+       M12 12
+       L4 13"
+          fill="none"
+          stroke="white"
+          stroke-width="4"
+          stroke-linecap="round"
+          stroke-linejoin="round"/>
+      </svg>
+    </button>
+    <button
+      type="button"
+      class="minimized-restore-btn"
+      title="Restore"
+    >
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+      </svg>
+    </button>
+  </div>
+</div>

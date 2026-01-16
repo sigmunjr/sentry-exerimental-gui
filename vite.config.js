@@ -17,6 +17,14 @@ export default defineConfig({
   server: {
     port: 8080,
   },
+  build: {
+    target: "esnext",
+    outDir: "./sentry-gui/public",
+    emptyOutDir: true,
+  },
+  esbuild: {
+    target: "esnext",
+  },
   plugins: [
     react(),
     // Copy Cesium Assets, Widgets, and Workers to a static directory.
@@ -28,6 +36,8 @@ export default defineConfig({
         { src: `${cesiumSource}/Workers`, dest: cesiumBaseUrl },
         { src: `${cesiumSource}/Assets`, dest: cesiumBaseUrl },
         { src: `${cesiumSource}/Widgets`, dest: cesiumBaseUrl },
+        { src: 'src/button_overlay/tools/*.html', dest: 'button_overlay/tools' },
+        { src: 'src/button_overlay/tools/*.js', dest: 'button_overlay/tools' },
       ],
     }),
   ],
