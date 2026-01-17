@@ -1,0 +1,12 @@
+[requires]
+libdatachannel/0.24.0
+opencv/4.10.0
+openh264/2.6.0
+nlohmann_json/3.11.3
+
+[generators]
+CMakeDeps
+CMakeToolchain
+
+[layout]
+cmake_layout

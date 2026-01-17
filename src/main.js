@@ -20,6 +20,7 @@ import DebugFramesTool from "./tools/DebugFramesTool.js";
 import BagManagerTool from "./tools/BagManagerTool.js";
 import TrackFilterTool from "./tools/TrackFilterTool.js";
 import PlatformManagerTool from "./tools/PlatformManagerTool.js";
+import VideoStreamTool from "./tools/VideoStreamTool.js";
 
 // Renderers & Logic
 import TrackRendering from "./cesium_layer/TrackRendering.js";
@@ -43,6 +44,7 @@ import missionSetIcon from "./assets/toolbar_icons/mission_set.svg?raw";
 import bagIcon from "./assets/toolbar_icons/bag.svg?raw";
 import platformIcon from "./assets/toolbar_icons/platform.svg?raw";
 import mapLayersIcon from "./assets/toolbar_icons/maps.svg?raw";
+import monitorIcon from "./assets/toolbar_icons/monitor.svg?raw";
 
 class AppCore {
   constructor() {
@@ -162,6 +164,10 @@ class AppCore {
     tm.register(new TargetListTool(this), targetListIcon);
     tm.register(new SystemMonitorTool(this), systemMonitorIcon);
     tm.register(new SimulationManagerTool(this), simulationIcon);
+    tm.register(new VideoStreamTool(this), monitorIcon, {
+        title: "Video Stream",
+        default_pos: "top: 96px; left: 400px;"
+    });
     tm.register(new TargetSelectorTool(this), targetSelectorIcon, { 
         minimized: true, 
         default_pos: "bottom: 144px; left: 80px;" 

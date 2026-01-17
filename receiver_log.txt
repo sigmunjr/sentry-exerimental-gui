@@ -1,0 +1,20 @@
+INFO:VideoReceiver:Connecting to ws://localhost:8770
+Streams: ['Webcam (Normal)', 'Webcam (Inverted)']
+Requesting Webcam (Normal)
+Adding candidate: a=candidate:4 1 UDP 2116025599 fdd2:e058:8fab:508d:39e3:828f:563:b170 34086 typ host
+Traceback (most recent call last):
+  File "/home/sigmund/dev/sentry-experimental-gui/python_tools/tests/test_receive.py", line 84, in <module>
+    asyncio.run(run_receiver())
+  File "/home/sigmund/.local/share/uv/python/cpython-3.12.8-linux-x86_64-gnu/lib/python3.12/asyncio/runners.py", line 194, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "/home/sigmund/.local/share/uv/python/cpython-3.12.8-linux-x86_64-gnu/lib/python3.12/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/sigmund/.local/share/uv/python/cpython-3.12.8-linux-x86_64-gnu/lib/python3.12/asyncio/base_events.py", line 686, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "/home/sigmund/dev/sentry-experimental-gui/python_tools/tests/test_receive.py", line 76, in run_receiver
+    candidate = RTCIceCandidate(
+                ^^^^^^^^^^^^^^^^
+TypeError: RTCIceCandidate.__init__() got an unexpected keyword argument 'candidate'

@@ -97,6 +97,52 @@ export default class StateManager {
   }
 
   /**
+   * Migrate a legacy localStorage key to a state key.
+   * If the state key is not already set, it tries to read from the legacy key.
+   * @param {string} legacyKey - The old localStorage key.
+   * @param {string} stateKey - The new state key (without internal prefix).
+   * @returns {any} The value (migrated or existing).
+   */
+  migrate(legacyKey, stateKey) {
+    // Check if we already have a value in the state (loaded via init or previously set)
+    // Note: init() only loads keys that were in defaultState. 
+    // If stateKey wasn't in defaultState, we need to check if it's in localStorage under the NEW prefix.
+    let existing = this.get(stateKey);
+    
+    // If not in memory, try to load from current storage
+    if (existing === undefined) {
+      const storedCurrent = window.localStorage.getItem(this.STORAGE_PREFIX + stateKey);
+      if (storedCurrent !== null) {
+        try {
+          existing = JSON.parse(storedCurrent);
+          this._state[stateKey] = existing;
+        } catch (e) {
+          console.warn(`Failed to parse state for ${stateKey}`, e);
+        }
+      }
+    }
+
+    if (existing !== undefined) {
+      return existing;
+    }
+
+    // If still undefined, try legacy
+    const rawLegacy = window.localStorage.getItem(legacyKey);
+    if (rawLegacy !== null) {
+      try {
+        const val = JSON.parse(rawLegacy);
+        // Persist to new location
+        this.set(stateKey, val);
+        return val;
+      } catch (e) {
+        console.warn(`Failed to parse legacy key ${legacyKey}`, e);
+      }
+    }
+
+    return undefined;
+  }
+
+  /**
    * register a global listener (worker)
    */
   registerWorker(workerFn) {

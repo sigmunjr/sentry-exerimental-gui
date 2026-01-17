@@ -1,0 +1,5 @@
+[CPP_STREAMER] Starting Video Capture Thread...
+[OpenH264] this = 0x0x78b654000b70, Warning:bEnableFrameSkip = 0,bitrate can't be controlled for RC_QUALITY_MODE,RC_BITRATE_MODE and RC_TIMESTAMP_MODE without enabling skip frame.
+[OpenH264] this = 0x0x78b65405cfd0, Warning:bEnableFrameSkip = 0,bitrate can't be controlled for RC_QUALITY_MODE,RC_BITRATE_MODE and RC_TIMESTAMP_MODE without enabling skip frame.
+[CPP_STREAMER] Server listening on port 8770
+[CPP_STREAMER] Client connected

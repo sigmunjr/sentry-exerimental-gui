@@ -1,0 +1,42 @@
+# Conan profile template for settings and options.
+# Use in combination with a (default) profile for setting up architecture, os and other parameters.
+
+[settings]
+compiler.cppstd=gnu17
+
+[conf]
+tools.build:defines=["BROTLI_BUILD_PORTABLE"]
+tools.build:cflags=["-Wno-vla"]
+
+[options]
+opencv/*:shared=True
+opencv/*:with_ffmpeg=True
+opencv/*:with_v4l=True
+opencv/*:with_cuda=False
+opencv/*:with_wayland=False
+opencv/*:with_gtk=True
+
+ffmpeg/*:with_openh264=True
+ffmpeg/*:with_libx265=False
+
+# Opencv modules used by this package.
+opencv/*:imgcodecs=True
+opencv/*:highgui=True
+opencv/*:videoio=True
+
+# Direct dependency of imgcodecs.
+opencv/*:imgproc=True
+
+# Disable opencv modules not used by this package.
+opencv/*:calib3d=False
+opencv/*:dnn=False
+opencv/*:features2d=False
+opencv/*:flann=False
+opencv/*:gapi=False
+opencv/*:ml=False
+opencv/*:objdetect=False
+opencv/*:photo=False
+opencv/*:stitching=False
+opencv/*:ts=False
+opencv/*:video=False
+

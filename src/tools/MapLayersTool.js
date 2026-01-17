@@ -189,11 +189,11 @@ export default class MapLayersTool extends BaseTool {
 
   init() {
     // Determine initial layers
-    const stored = this.core.stateManager.get("map.layers") || this._loadLegacyStoredLayers();
+    const stored = this.core.stateManager.migrate("sentry.imageryLayers", "map.layers");
     this.state.layers = this._buildInitialLayers(stored);
     
     // Check for active layer
-    const activeId = this.core.stateManager.get("map.activeLayerId") || this._loadLegacyActiveId();
+    const activeId = this.core.stateManager.migrate("sentry.activeImageryLayer", "map.activeLayerId");
 
     if (activeId) {
       const layer = this.state.layers.find(l => l.id === activeId);
@@ -449,15 +449,5 @@ export default class MapLayersTool extends BaseTool {
     return new info.classRef(options);
   }
 
-  _loadLegacyStoredLayers() {
-      // Fallback to reading old localStorage key if stateManager is empty
-      try {
-          const raw = localStorage.getItem("sentry.imageryLayers");
-          return raw ? JSON.parse(raw) : [];
-      } catch { return []; }
-  }
-  
-  _loadLegacyActiveId() {
-      return localStorage.getItem("sentry.activeImageryLayer");
-  }
+
 }

@@ -1,6 +1,7 @@
 import BaseTool from "./BaseTool.js";
 
-const STORAGE_KEY = "sentry.extraConnections";
+// STORAGE_KEY removed as we use StateManager
+
 
 export default class ConnectionsTool extends BaseTool {
   constructor(core) {
@@ -74,18 +75,10 @@ export default class ConnectionsTool extends BaseTool {
   }
 
   _loadStoredConnections() {
-    // We could use StateManager for this, but for now we'll stick to direct local storage 
-    // or migrate it to StateManager. User request: "state should be store to LocalStorage"
-    // Let's rely on the old key for compatibility for now.
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (!raw) return [];
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return [];
-      return parsed.filter(i => typeof i?.url === "string");
-    } catch {
-      return [];
-    }
+    // Migrated to StateManager
+    const stored = this.core.stateManager.migrate("sentry.extraConnections", "connections.extra");
+    if (!Array.isArray(stored)) return [];
+    return stored.filter(i => typeof i?.url === "string");
   }
 
   _saveConnections() {
@@ -93,7 +86,7 @@ export default class ConnectionsTool extends BaseTool {
       const serialisable = this.state.connections
         .filter(c => !c.locked)
         .map(({url, label}) => ({url, label: label ?? null}));
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(serialisable));
+      this.core.stateManager.set("connections.extra", serialisable);
     } catch (e) {
       console.warn("Failed to save connections", e);
     }
