@@ -9,7 +9,12 @@ find_package(OpenCV REQUIRED)
 find_package(openh264 REQUIRED)
 find_package(nlohmann_json REQUIRED)
 
-add_executable(test_stream_cam main.cpp)
+add_executable(test_stream_cam 
+    main.cpp 
+    Streamer.cpp 
+    Streamer.hpp 
+    H264Encoder.hpp
+)
 
 target_link_libraries(test_stream_cam PRIVATE 
     LibDataChannel::LibDataChannel
