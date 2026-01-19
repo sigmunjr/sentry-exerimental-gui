@@ -15,6 +15,8 @@ export default class InterceptionTool extends BaseTool {
         mode: initialMode
     };
     
+    this.windowMode = this.core.stateManager.get("interception.windowMode") || "minimized";
+    
     // Set initial global state if needed by renderers not yet fully refactored?
     // Renderers now listen to 'interception-mode-changed'. 
     // We should probably emit on init or activate? 
@@ -32,7 +34,13 @@ export default class InterceptionTool extends BaseTool {
         label: container.querySelector("[data-interception-mode-label]"),
         light: container.querySelector("[data-interception-mode-light]"),
         clearTarget: container.querySelector("[data-clear-target]"),
-        clearInterceptor: container.querySelector("[data-clear-interceptor]")
+        clearInterceptor: container.querySelector("[data-clear-interceptor]"),
+        
+        // Minimized
+        restoreBtn: container.querySelector(".minimized-restore-btn"),
+        dragHandle: container.querySelector(".minimized-move-btn"),
+        panelNormal: container.querySelector(".panel-normal"),
+        panelMinimized: container.querySelector(".panel-minimized")
     };
     
     this._bindUi();
@@ -44,12 +52,18 @@ export default class InterceptionTool extends BaseTool {
     
     // Listen for external changes (e.g. from TargetSelector clearing modes?)
     this.core.appEvents.addEventListener("target-selection-mode-changed", this._onExternalModeChange);
+
+    // Initial Mode
+    const savedMode = this.windowMode;
+    this.windowMode = null;
+    this.setMode(savedMode);
   }
 
   deactivate() {
     this._disableInputContext();
     this._unbindUi();
     this.core.appEvents.removeEventListener("target-selection-mode-changed", this._onExternalModeChange);
+    // Persist windowMode
     super.deactivate();
   }
 
@@ -61,6 +75,8 @@ export default class InterceptionTool extends BaseTool {
       });
       this.ui.clearTarget.onclick = () => this._clearTarget();
       this.ui.clearInterceptor.onclick = () => this._clearInterceptor();
+      
+      if (this.ui.restoreBtn) this.ui.restoreBtn.onclick = () => this.setMode("normal");
   }
   
   _unbindUi() {
@@ -100,6 +116,28 @@ export default class InterceptionTool extends BaseTool {
   
   _toggleMode(mode) {
       this._setMode(this.state.mode === mode ? null : mode);
+  }
+
+  setMode(mode) {
+      if (this.windowMode === mode) return;
+      this.windowMode = mode;
+      
+      const minimized = (mode === "minimized");
+      
+      // Toggle Panels
+      if (this.ui.panelNormal) this.ui.panelNormal.style.display = minimized ? "none" : "";
+      if (this.ui.panelMinimized) this.ui.panelMinimized.style.display = minimized ? "" : "none";
+      
+      // Update Window
+      if (this.core.toolbarManager) {
+          this.core.toolbarManager.setWindowMode(this.id, mode);
+          
+          // Update drag handle
+          if (minimized && this.ui.dragHandle) {
+              this.core.toolbarManager.enableDragging(this.id, this.ui.dragHandle);
+          }
+      }
+      this.core.stateManager.set("interception.windowMode", mode);
   }
   
   _clearTarget() {

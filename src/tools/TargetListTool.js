@@ -199,81 +199,128 @@ export default class TargetListTool extends BaseTool {
       this.emptyEl.style.display = "none";
       if (this.scrollEl) this.scrollEl.style.display = "block";
       
-      // Full rebuild for now (Virtual DOM would be better but keeping it simple)
-      const frag = document.createDocumentFragment();
-      visible.forEach(track => {
-          const li = document.createElement("li");
-          li.className = "target-list-row";
-          
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "target-list-item";
-          if (track.entityId === this.core.viewer.selectedEntity?.id) btn.classList.add("selected");
-          
-          btn.dataset.trackId = track.trackId;
-          btn.dataset.entityId = track.entityId;
-          btn.title = track.label || "";
-          
-          // Icon
-          const iconCol = document.createElement("span");
-          iconCol.className = "target-list-icon-stack";
-          const iconDesc = this._getIconDescriptor(track);
-          
-          const iconHolder = document.createElement("span");
-          iconHolder.className = "target-list-icon";
-          
-          if (iconDesc.kind === "url") {
-              const img = document.createElement("img");
-              img.src = iconDesc.value;
-              img.alt = iconDesc.alt;
-              img.draggable = false;
-              if (track.trackId === this.state.targetId) img.style.transform = "scale(1.3)";
-              iconHolder.appendChild(img);
-          } else {
-              iconHolder.innerHTML = iconDesc.value || "";
+      const existing = new Map();
+      this.listEl.querySelectorAll(".target-list-row").forEach(li => {
+          const btn = li.querySelector(".target-list-item");
+          if (btn && btn.dataset.trackId) {
+              existing.set(btn.dataset.trackId, li);
           }
-          
-          const caption = document.createElement("span");
-          caption.className = "target-list-icon-caption";
-          caption.textContent = normaliseClassName(track.class ?? track.className) || "Unknown";
-          
-          iconCol.appendChild(iconHolder);
-          iconCol.appendChild(caption);
-          
-          // Info
-          const infoCol = document.createElement("span");
-          infoCol.className = "target-list-info";
-          infoCol.textContent = String(track.trackId);
-          
-          // Telemetry
-          const teleCol = document.createElement("span");
-          teleCol.className = "target-list-telemetry";
-          
-          const rangeEl = document.createElement("span");
-          rangeEl.className = "target-list-range-item";
-          rangeEl.textContent = track.range ? `Range: ${Math.round(track.range)} m` : "Range: —";
-          
-          const velEl = document.createElement("span");
-          velEl.className = "target-list-vel-item";
-          velEl.textContent = track.velocity ? `Velocity: ${Math.round(track.velocity * 10)/10} m/s` : "Velocity: —";
-          
-          teleCol.appendChild(rangeEl);
-          teleCol.appendChild(velEl);
-          
-          // Age
-          const ageCol = document.createElement("span");
-          ageCol.className = "target-list-age";
-          const firstSeen = track.firstSeenMs || this._fetchFirstSeenRaw(track.trackId);
-          ageCol.dataset.firstSeenMs = firstSeen;
-          ageCol.textContent = firstSeen ? formatAge(Date.now() - firstSeen) : "—";
-          
-          btn.append(iconCol, infoCol, teleCol, ageCol);
-          li.appendChild(btn);
-          frag.appendChild(li);
       });
       
-      this.listEl.innerHTML = "";
-      this.listEl.appendChild(frag);
+      const currentIds = new Set(visible.map(t => String(t.trackId)));
+      existing.forEach((li, id) => {
+          if (!currentIds.has(id)) li.remove();
+      });
+      
+      visible.forEach((track, index) => {
+          const trackIdStr = String(track.trackId);
+          let li = existing.get(trackIdStr);
+          
+          if (!li) {
+              li = this._createRow();
+          }
+          
+          this._updateRow(li, track);
+          
+          const currentChild = this.listEl.children[index];
+          if (currentChild !== li) {
+              this.listEl.insertBefore(li, currentChild || null);
+          }
+      });
+  }
+
+  _createRow() {
+      const li = document.createElement("li");
+      li.className = "target-list-row";
+      
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "target-list-item";
+      
+      const iconCol = document.createElement("span");
+      iconCol.className = "target-list-icon-stack";
+      const iconHolder = document.createElement("span");
+      iconHolder.className = "target-list-icon";
+      const caption = document.createElement("span");
+      caption.className = "target-list-icon-caption";
+      iconCol.append(iconHolder, caption);
+      
+      const infoCol = document.createElement("span");
+      infoCol.className = "target-list-info";
+      
+      const teleCol = document.createElement("span");
+      teleCol.className = "target-list-telemetry";
+      const rangeEl = document.createElement("span");
+      rangeEl.className = "target-list-range-item";
+      const velEl = document.createElement("span");
+      velEl.className = "target-list-vel-item";
+      teleCol.append(rangeEl, velEl);
+      
+      const ageCol = document.createElement("span");
+      ageCol.className = "target-list-age";
+      
+      btn.append(iconCol, infoCol, teleCol, ageCol);
+      li.appendChild(btn);
+      
+      return li;
+  }
+
+  _updateRow(li, track) {
+      const btn = li.querySelector(".target-list-item");
+      if (!btn) return;
+
+      const entityId = String(track.entityId);
+      const isSelected = entityId === this.core.viewer.selectedEntity?.id;
+      
+      if (isSelected) btn.classList.add("selected");
+      else btn.classList.remove("selected");
+      
+      btn.dataset.trackId = track.trackId;
+      btn.dataset.entityId = entityId;
+      btn.title = track.label || "";
+      
+      const iconHolder = btn.querySelector(".target-list-icon");
+      const iconDesc = this._getIconDescriptor(track);
+      
+      let img = iconHolder.querySelector("img");
+      if (iconDesc.kind === "url") {
+          if (!img || img.src !== iconDesc.value) {
+              iconHolder.innerHTML = "";
+              img = document.createElement("img");
+              img.src = iconDesc.value;
+              img.draggable = false;
+              iconHolder.appendChild(img);
+          }
+          img.alt = iconDesc.alt;
+          img.style.transform = (track.trackId === this.state.targetId) ? "scale(1.3)" : "";
+      } else {
+          if (img || iconHolder.innerHTML !== (iconDesc.value || "")) {
+              iconHolder.innerHTML = iconDesc.value || "";
+          }
+      }
+      
+      const caption = btn.querySelector(".target-list-icon-caption");
+      const txt = normaliseClassName(track.class ?? track.className) || "Unknown";
+      if (caption.textContent !== txt) caption.textContent = txt;
+      
+      const infoCol = btn.querySelector(".target-list-info");
+      const trkId = String(track.trackId);
+      if (infoCol.textContent !== trkId) infoCol.textContent = trkId;
+      
+      const rangeEl = btn.querySelector(".target-list-range-item");
+      const rangeTxt = track.range ? `Range: ${Math.round(track.range)} m` : "Range: —";
+      if (rangeEl.textContent !== rangeTxt) rangeEl.textContent = rangeTxt;
+      
+      const velEl = btn.querySelector(".target-list-vel-item");
+      const velTxt = track.velocity ? `Velocity: ${Math.round(track.velocity * 10)/10} m/s` : "Velocity: —";
+      if (velEl.textContent !== velTxt) velEl.textContent = velTxt;
+      
+      const ageCol = btn.querySelector(".target-list-age");
+      const firstSeen = track.firstSeenMs || this._fetchFirstSeenRaw(track.trackId);
+      if (ageCol.dataset.firstSeenMs != firstSeen) {
+           ageCol.dataset.firstSeenMs = firstSeen;
+           ageCol.textContent = firstSeen ? formatAge(Date.now() - firstSeen) : "—";
+      }
   }
 
   // --- Logic Helpers ---

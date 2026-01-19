@@ -11,5 +11,9 @@ recordings
 sentry-gui/public
 sentry-gui.tar.gz
 
+tests/e2e/test-results
+*.last_run.json
+
+.vscode
 # Virtual environments
 .venv

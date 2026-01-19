@@ -33,6 +33,7 @@ export default class TargetSelectorTool extends BaseTool {
     // Attempt load from state manager
     this.state.protectArea = this.core.stateManager.get("targetSelector.protectArea") || null;
     this.state.params = this.core.stateManager.get("targetSelector.params") || null;
+    this.windowMode = this.core.stateManager.get("targetSelector.windowMode") || "minimized"; // Default to minimized
     
     this.areaHandler = null;
     this.activeShape = null;
@@ -48,7 +49,7 @@ export default class TargetSelectorTool extends BaseTool {
         modeBtns: container.querySelectorAll("[data-select-mode]"),
         statusLight: container.querySelector("[data-target-selection-status-light]"),
         statusLabel: container.querySelector("[data-target-selection-status-label]"),
-        resetSortBtn: container.querySelector("[data-reset-sort]"),
+        resetSortBtns: container.querySelectorAll("[data-reset-sort]"),
         manualTrack: container.querySelector("[data-manually-chosen-track]"),
         
         // Area
@@ -64,18 +65,31 @@ export default class TargetSelectorTool extends BaseTool {
         resetConfigBtn: container.querySelector("[data-reset-selection]"),
         paramsContainer: container.querySelector("[data-parameter-container]"),
         
-        status: container.querySelector("[data-selector-status]")
+        status: container.querySelector("[data-selector-status]"),
+        
+        // Minimized
+        restoreBtn: container.querySelector(".minimized-restore-btn"),
+        dragHandle: container.querySelector(".minimized-move-btn"),
+        panelNormal: container.querySelector(".panel-normal"),
+        panelMinimized: container.querySelector(".panel-minimized")
     };
+
 
     this._bindUi();
     this._enableInputContext();
     this._updateUi();
+
+    // Force restore mode (since we might have reset logic or not)
+    const savedMode = this.windowMode;
+    this.windowMode = null; // force update
+    this.setMode(savedMode);
   }
 
   deactivate() {
     this._disableInputContext();
     this._cancelDrawing();
     this._unbindUi();
+    // Do NOT reset windowMode so we remember it for next time
     super.deactivate();
   }
 
@@ -88,7 +102,9 @@ export default class TargetSelectorTool extends BaseTool {
       });
       
       // Sort
-      if (this.ui.resetSortBtn) this.ui.resetSortBtn.onclick = () => this._resetSort();
+      this.ui.resetSortBtns.forEach(btn => {
+         btn.onclick = () => this._resetSort();
+      });
       
       // Area
       this.ui.addAreaBtn.onclick = () => this._startDrawing();
@@ -106,6 +122,9 @@ export default class TargetSelectorTool extends BaseTool {
       this.core.appEvents.addEventListener("target-selector-params", this._onParamsReceived);
       this.core.appEvents.addEventListener("target-selector-area", this._onAreaReceived);
       this.core.appEvents.addEventListener("reset-target-selector", this._onReset);
+      
+      // Minimized
+      if (this.ui.restoreBtn) this.ui.restoreBtn.onclick = () => this.setMode("normal");
   }
 
   _unbindUi() {
@@ -126,6 +145,33 @@ export default class TargetSelectorTool extends BaseTool {
 
   _toggleMode(mode) {
       this._setMode(this.state.mode === mode ? null : mode);
+  }
+
+  setMode(mode) {
+    if (this.windowMode === mode) return;
+    this.windowMode = mode;
+    
+    const minimized = (mode === "minimized");
+    
+    // Toggle Panels
+    if (this.ui.panelNormal) this.ui.panelNormal.style.display = minimized ? "none" : "";
+    if (this.ui.panelMinimized) this.ui.panelMinimized.style.display = minimized ? "" : "none";
+    
+    // Update Window
+    if (this.core.toolbarManager) {
+        this.core.toolbarManager.setWindowMode(this.id, mode);
+        
+        // Update drag handle
+        if (minimized && this.ui.dragHandle) {
+            this.core.toolbarManager.enableDragging(this.id, this.ui.dragHandle);
+        } else {
+             // Normal mode: ToolbarManager handles header dragging by default.
+             // We don't need to re-bind because we didn't remove the header.
+        }
+    }
+    
+    // Persist
+    this.core.stateManager.set("targetSelector.windowMode", mode);
   }
   
   // --- Input Context ---

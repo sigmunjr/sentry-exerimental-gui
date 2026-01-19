@@ -134,7 +134,29 @@ export default class ToolbarManager {
     }
   }
 
-  // Window Management (Ported from Legacy)
+
+  setWindowMode(id, mode) {
+    const config = this._tools.get(id);
+    if (!config || !config.window) return;
+    
+    config.isMinimized = (mode === 'minimized');
+    
+    if (mode === 'minimized') {
+      config.window.windowEl.classList.add('minimized');
+      config.window.headerEl.style.display = 'none';
+      // If the tool provides its own drag handle, it should register it via enableDragging
+    } else {
+      config.window.windowEl.classList.remove('minimized');
+      config.window.headerEl.style.display = '';
+    }
+  }
+
+  enableDragging(id, handleElement) {
+    const config = this._tools.get(id);
+    if (!config || !config.window) return;
+    this._enableDragging(config.window.windowEl, handleElement);
+  }
+
 
   _createWindow(config) {
     const windowEl = document.createElement("div");
@@ -158,7 +180,15 @@ export default class ToolbarManager {
 
     // Minimize button?
     if (config.options.minimized) {
-       // Could add minimize logic here calling config.instance.setMode('small') etc
+       const minBtn = document.createElement("button");
+       minBtn.className = "tool-window-minimize";
+       minBtn.innerHTML = "−"; 
+       minBtn.title = "Minimize";
+       minBtn.onclick = (e) => {
+           e.stopPropagation();
+           if (config.instance.setMode) config.instance.setMode('minimized');
+       };
+       controlsEl.appendChild(minBtn);
     }
 
     controlsEl.appendChild(closeButton);
